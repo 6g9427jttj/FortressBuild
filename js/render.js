@@ -1,10 +1,10 @@
 // Everything 3D: scene, cameras and keeping meshes in step with the game state.
 import * as THREE from 'three';
-import { COLS, ROWS, ZONE, KEEP } from './config.js?v=4';
-import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=4';
-import { BALL } from './config.js?v=4';
-import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture } from './models.js?v=4';
-import { createScenery } from './scenery.js?v=4';
+import { COLS, ROWS, ZONE, KEEP } from './config.js?v=5';
+import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=5';
+import { BALL } from './config.js?v=5';
+import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture } from './models.js?v=5';
+import { createScenery } from './scenery.js?v=5';
 
 export function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -132,19 +132,29 @@ export function createRenderer(canvas) {
     return g;
   }
 
-  // walking legs and a lunge when the unit strikes
+  // Smooth movement, walking legs, turning and a lunge when the unit strikes.
+  // The game steps less often than the screen redraws, so the mesh glides after the unit.
+  const target = new THREE.Vector3();
   function animate(m, u, dt) {
     const a = m.userData;
-    const moved = Math.hypot(u.x - m.position.x, u.z - m.position.z);
-    a.phase = moved > 0.001 ? a.phase + moved * 9 : 0;
-    const leg = Math.sin(a.phase) * 0.7;
-    a.legs[0].rotation.x = leg;
-    a.legs[1].rotation.x = -leg;
+    const { x, z } = m.position;
+    m.position.lerp(target.set(u.x, u.y, u.z), 1 - Math.exp(-dt * 18));
+    const moved = Math.hypot(m.position.x - x, m.position.z - z);
+    const walking = dt > 0 && moved / dt > 0.25;
+    if (walking) a.phase += moved * 7; // distance based, so feet match the ground speed
+    const leg = walking ? Math.sin(a.phase) * 0.6 : 0;
+    const ease = 1 - Math.exp(-dt * 20);
+    a.legs[0].rotation.x += (leg - a.legs[0].rotation.x) * ease;
+    a.legs[1].rotation.x += (-leg - a.legs[1].rotation.x) * ease;
+    if (u.face !== undefined) {
+      const turn = Math.atan2(Math.sin(u.face - m.rotation.y), Math.cos(u.face - m.rotation.y));
+      m.rotation.y += turn * (1 - Math.exp(-dt * 12));
+    }
     if (u.cd > a.cd + 0.1) a.swing = 0.3;
     a.cd = u.cd;
     a.swing = Math.max(0, a.swing - dt);
     a.body.rotation.x = Math.sin((a.swing / 0.3) * Math.PI) * 0.45;
-    a.body.position.y = Math.abs(Math.sin(a.phase)) * 0.04;
+    a.body.position.y = walking ? Math.abs(Math.sin(a.phase)) * 0.03 : 0;
   }
 
   const arrowGeo = new THREE.BoxGeometry(0.05, 0.05, 0.45);
@@ -250,8 +260,6 @@ export function createRenderer(canvas) {
       if (!m) unitMeshes.set(u.id, (m = makeUnit(u)));
       seen.add(u.id);
       animate(m, u, dt);
-      m.position.set(u.x, u.y, u.z);
-      if (u.face !== undefined) m.rotation.y = u.face;
     }
     for (const [id, m] of unitMeshes) {
       if (!seen.has(id)) {

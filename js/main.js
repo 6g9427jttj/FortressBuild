@@ -1,8 +1,8 @@
 // Screens, input and the game loop.
-import * as sim from './sim.js?v=4';
-import { createAI, aiBuild } from './ai.js?v=4';
-import { createRenderer } from './render.js?v=4';
-import { BUILD, UNITS, BALL, TIME_LIMIT } from './config.js?v=4';
+import * as sim from './sim.js?v=5';
+import { createAI, aiBuild } from './ai.js?v=5';
+import { createRenderer } from './render.js?v=5';
+import { BUILD, UNITS, BALL, TIME_LIMIT } from './config.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const NAMES = ['Blue', 'Red'];

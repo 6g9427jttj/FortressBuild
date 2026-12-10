@@ -139,7 +139,7 @@ function unitParts(kind, team) {
     );
   } else if (kind === 'archer') {
     p.push(
-      tube(0, 0.18, 0.24, 0, 0.97, -0.01, 8), // hood
+      tube(0x2f6b34, 0, 0.18, 0.24, 0, 0.97, -0.01, 8), // hood
       box(LEATHER, 0.14, 0.36, 0.1, 0.05, 0.55, -0.19, [0, 0, -0.4]), // quiver
       box(0xf2efe4, 0.1, 0.07, 0.04, 0.14, 0.75, -0.19),
     );

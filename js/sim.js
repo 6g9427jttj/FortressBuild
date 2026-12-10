@@ -1,5 +1,5 @@
 // Pure game rules: no DOM, no 3D, so it can be tested in Node.
-import { COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, BUILD, UNITS, BALL, KEEP } from './config.js?v=4';
+import { COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, BUILD, UNITS, BALL, KEEP } from './config.js?v=5';
 
 export const idx = (x, z) => z * COLS + x;
 
@@ -278,6 +278,7 @@ function nearestEnemy(g, u, range) {
 function attack(g, u, target) {
   const def = UNITS[u.kind];
   u.cd = def.cooldown;
+  u.face = Math.atan2(target.x - u.x, target.z - u.z);
   if (u.kind === 'archer') {
     g.projectiles.push({ type: 'arrow', team: u.team, x: u.x, y: u.y + 0.8, z: u.z, target: target.id, damage: def.damage });
   } else {
@@ -294,6 +295,7 @@ function walk(g, u, goal, dt) {
   if (cell && cell.team !== u.team && Math.hypot(to.x - u.x, to.z - u.z) <= 1.05) {
     if (u.cd <= 0) {
       u.cd = def.cooldown;
+      u.face = Math.atan2(to.x - u.x, to.z - u.z);
       damageCell(g, step.i, def.siege);
       g.events.push({ type: 'hit', x: to.x, y: 0.6, z: to.z });
     }
