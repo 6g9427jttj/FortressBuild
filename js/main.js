@@ -1,8 +1,8 @@
 // Screens, input and the game loop.
-import * as sim from './sim.js';
-import { createAI, aiBuild } from './ai.js';
-import { createRenderer } from './render.js';
-import { BUILD, UNITS, BALL, TIME_LIMIT } from './config.js';
+import * as sim from './sim.js?v=3';
+import { createAI, aiBuild } from './ai.js?v=3';
+import { createRenderer } from './render.js?v=3';
+import { BUILD, UNITS, BALL, TIME_LIMIT } from './config.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const NAMES = ['Blue', 'Red'];
@@ -42,9 +42,10 @@ function button(label, sub, onClick) {
   return b;
 }
 
-function overlay(title, text, choices, qr = false) {
+function overlay(title, text, choices) {
   paused = true;
-  $('share').hidden = !qr;
+  held.clear();
+  $('qr').hidden = true;
   $('title').textContent = title;
   $('text').textContent = text;
   $('choices').replaceChildren(...choices);
@@ -140,7 +141,7 @@ const AIM_KEYS = [
 ];
 const KINDS = ['sword', 'archer', 'breaker'];
 const keyName = (code) => code.replace('Key', '');
-const hasKeyboard = window.matchMedia('(pointer: fine)').matches;
+const hasKeyboard = window.matchMedia('(any-pointer: fine)').matches;
 const held = new Set();
 
 function send(t, kind) {
@@ -175,7 +176,7 @@ function refreshBattleBar() {
     const ball = kind === 'ball';
     const have = ball ? team.balls : team.reserve[kind];
     const cost = ball ? BALL.cost : UNITS[kind].cost;
-    const key = hasKeyboard ? ` [${keyName(DEPLOY_KEYS[t][ball ? 3 : KINDS.indexOf(kind)])}]` : '';
+    const key = hasKeyboard ? `<kbd>${keyName(DEPLOY_KEYS[t][ball ? 3 : KINDS.indexOf(kind)])}</kbd>` : '';
     const label = (ball ? 'Cannon' : `Send ${UNITS[kind].name.toLowerCase()}`) + key;
     const html = `${label}<small>${have ? `${have} ready` : `${cost} g`}</small>`;
     if (b.innerHTML !== html) b.innerHTML = html;
@@ -329,17 +330,21 @@ function newGame(chosen) {
   startBuild(0);
 }
 
+// The in-game menu pauses the match; Continue returns to exactly where it was.
 function menu() {
-  $('build').hidden = true;
-  $('battle').hidden = true;
-  $('cannon').hidden = true;
-  aim = null;
-  overlay('FortressBuild', 'Start a new match?', [
-    button('Play the computer', '', () => newGame('ai')),
-    button('2 players, one device', '', () => newGame('two')),
-  ], true);
+  overlay('Paused', 'Continue your match, or start a new one.', [
+    button('Continue', '', closeOverlay),
+    button('New game vs computer', '', () => newGame('ai')),
+    button('New 2 player game', '', () => newGame('two')),
+  ]);
+  $('choices').firstChild.className = 'primary';
 }
 $('quit').addEventListener('click', menu);
+$('share').addEventListener('click', () => {
+  $('qr').hidden = !$('qr').hidden;
+  $('share').setAttribute('aria-expanded', String(!$('qr').hidden));
+  if (!$('qr').hidden) $('qr').scrollIntoView({ block: 'nearest' });
+});
 for (const b of document.querySelectorAll('#choices [data-mode]')) b.addEventListener('click', () => newGame(b.dataset.mode));
 
 function finish() {

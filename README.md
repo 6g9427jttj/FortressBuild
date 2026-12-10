@@ -21,6 +21,8 @@ Canvas with WebGL (via Three.js, included in `vendor/`), Pointer Events for touc
 | Blue | A | S | D | F | A/D turn, W/S up and down, F fire, Q leave |
 | Red | H | J | K | L | H/L turn, K/J up and down, Enter fire, Backspace leave |
 
+When publishing changes, raise the `?v=` number in `index.html` and the imports in `js/`, so browsers load the new files.
+
 ## Files
 
 | File | Contents |

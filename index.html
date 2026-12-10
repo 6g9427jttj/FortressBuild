@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>FortressBuild</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=3">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -55,14 +55,12 @@
       <div class="row" id="choices">
         <button class="primary" data-mode="ai">Play the computer</button>
         <button data-mode="two">2 players, one device</button>
+        <button id="share" aria-expanded="false">Share game</button>
       </div>
-      <a id="share" href="https://6g9427jttj.github.io/FortressBuild/">
-        <img src="assets/qr.svg" alt="QR code for FortressBuild" width="128" height="128">
-        <span>Scan to play on your phone</span>
-      </a>
+      <img id="qr" src="assets/qr.svg" alt="QR code linking to FortressBuild" width="160" height="160" hidden>
     </div>
   </div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>

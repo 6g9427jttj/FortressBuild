@@ -1,8 +1,8 @@
 // Everything 3D: scene, cameras and keeping meshes in step with the game state.
 import * as THREE from 'three';
-import { COLS, ROWS, ZONE, KEEP } from './config.js';
-import { idx, cannonMuzzle, ballVelocity } from './sim.js';
-import { BALL } from './config.js';
+import { COLS, ROWS, ZONE, KEEP } from './config.js?v=3';
+import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=3';
+import { BALL } from './config.js?v=3';
 
 const TEAM = [0x2f6fe0, 0xd8463a];
 
