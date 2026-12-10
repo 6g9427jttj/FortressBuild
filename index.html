@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>FortressBuild</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <canvas id="view" aria-label="3D battlefield"></canvas>
+
+  <header id="top" hidden>
+    <div id="status"></div>
+    <div class="views">
+      <button data-view="0">Blue base</button>
+      <button data-view="field">Field</button>
+      <button data-view="1">Red base</button>
+      <button id="quit">Menu</button>
+    </div>
+  </header>
+
+  <div id="toast" role="status"></div>
+
+  <footer id="build" hidden>
+    <div class="row" id="tools"></div>
+    <div class="row" id="shop"></div>
+    <button id="ready" class="primary">Ready</button>
+  </footer>
+
+  <footer id="battle" hidden></footer>
+
+  <div id="cannon" hidden>
+    <div class="crosshair"></div>
+    <p>Drag to aim (or arrow keys)</p>
+    <div class="row">
+      <button id="leave">Leave cannon</button>
+      <button id="shoot" class="primary">FIRE</button>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div class="card">
+      <h1 id="title">FortressBuild</h1>
+      <div id="text">
+        <p>Build a fortress around your treasure, hire an army, then fight. <b>Win by having a swordsman carry the enemy treasure back to your keep.</b></p>
+        <ul>
+          <li>Tap or click to build. Tap a block again to stack it (3 high). Archers can stand on blocks.</li>
+          <li>Drag to turn the camera, pinch or scroll to zoom, two fingers or right-drag to move.</li>
+          <li>Your own soldiers walk through your own walls. Enemy walls must be broken.</li>
+          <li>The cannon on your keep is strong but expensive.</li>
+        </ul>
+      </div>
+      <div class="row" id="choices">
+        <button class="primary" data-mode="ai">Play the computer</button>
+        <button data-mode="two">2 players, one device</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

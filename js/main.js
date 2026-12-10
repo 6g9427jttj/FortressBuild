@@ -1,0 +1,348 @@
+// Screens, input and the game loop.
+import * as sim from './sim.js';
+import { createAI, aiBuild } from './ai.js';
+import { createRenderer } from './render.js';
+import { BUILD, UNITS, BALL, TIME_LIMIT } from './config.js';
+
+const $ = (id) => document.getElementById(id);
+const NAMES = ['Blue', 'Red'];
+
+let view3d;
+try {
+  view3d = createRenderer($('view'));
+} catch (err) {
+  $('text').textContent = 'This browser could not start 3D graphics (WebGL).';
+  $('choices').hidden = true;
+  throw err;
+}
+
+let game = sim.createGame();
+let mode = null; // 'ai' or 'two'
+let builder = 0;
+let tool = 'wood';
+let ai = null;
+let aim = null;
+let paused = true;
+view3d.view('field');
+
+// ---------- helpers ----------
+
+let toastTimer;
+function toast(message) {
+  $('toast').textContent = message;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 2200);
+}
+
+function button(label, sub, onClick) {
+  const b = document.createElement('button');
+  b.innerHTML = sub ? `${label}<small>${sub}</small>` : label;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function overlay(title, text, choices) {
+  paused = true;
+  $('title').textContent = title;
+  $('text').textContent = text;
+  $('choices').replaceChildren(...choices);
+  $('overlay').hidden = false;
+}
+
+const closeOverlay = () => {
+  $('overlay').hidden = true;
+  paused = false;
+};
+
+// ---------- build phase ----------
+
+const TOOLS = [
+  ['wood', 'Wood', BUILD.wood.cost],
+  ['stone', 'Stone', BUILD.stone.cost],
+  ['mine', 'Gold mine', BUILD.mine.cost],
+  ['sword', 'Sword guard', UNITS.sword.cost],
+  ['archer', 'Archer guard', UNITS.archer.cost],
+  ['remove', 'Remove', null],
+];
+
+const toolButtons = TOOLS.map(([id, label, cost]) => {
+  const b = button(label, cost ? `${cost} g` : 'refund', () => (tool = id));
+  b.dataset.tool = id;
+  return b;
+});
+$('tools').replaceChildren(...toolButtons);
+
+const stockLabels = {};
+$('shop').replaceChildren(
+  ...[
+    ['sword', 'Attackers: swords', UNITS.sword.cost],
+    ['archer', 'bows', UNITS.archer.cost],
+    ['breaker', 'breakers', UNITS.breaker.cost],
+    ['ball', 'cannonballs', BALL.cost],
+  ].map(([kind, label, cost]) => {
+    const box = document.createElement('div');
+    box.className = 'stock';
+    const span = document.createElement('span');
+    stockLabels[kind] = { span, label: label.replace('Attackers: ', ''), cost };
+    const change = (n) => {
+      if (!sim.stock(game, builder, kind, n) && n > 0) toast('Not enough gold');
+    };
+    box.append(button('−', '', () => change(-1)), span, button('+', '', () => change(1)));
+    return box;
+  }),
+);
+
+function startBuild(t) {
+  builder = t;
+  tool = 'wood';
+  view3d.view(t);
+  $('build').hidden = false;
+  closeOverlay();
+  toast(`${NAMES[t]}: build your defence and buy your attack army`);
+}
+
+$('ready').addEventListener('click', () => {
+  if (mode === 'two' && builder === 0) {
+    $('build').hidden = true;
+    builder = 1;
+    view3d.view(1);
+    overlay('Pass the device', 'Blue is done. Red, it is your turn to build. No peeking, Blue!', [button('Red is ready', '', () => startBuild(1))]);
+    return;
+  }
+  $('build').hidden = true;
+  if (mode === 'ai') {
+    aiBuild(game, 1);
+    ai = createAI(1);
+  }
+  overlay('Battle!', 'Send soldiers to break in. A swordsman must carry the enemy treasure home to win.', [
+    button('Fight', '', () => {
+      sim.startBattle(game);
+      view3d.view('field');
+      makeBattleBar();
+      closeOverlay();
+    }),
+  ]);
+});
+
+// ---------- battle ----------
+
+let battleButtons = [];
+function makeBattleBar() {
+  battleButtons = [];
+  const rows = (mode === 'two' ? [0, 1] : [0]).map((t) => {
+    const row = document.createElement('div');
+    row.className = `row team${t}`;
+    const title = document.createElement('b');
+    row.append(title);
+    for (const kind of ['sword', 'archer', 'breaker']) {
+      const b = button('', '', () => {
+        if (!sim.deploy(game, t, kind)) toast('Not enough gold, or army is full');
+      });
+      battleButtons.push({ b, t, kind, title });
+      row.append(b);
+    }
+    const c = button('', '', () => enterCannon(t));
+    battleButtons.push({ b: c, t, kind: 'ball', title });
+    row.append(c);
+    return row;
+  });
+  $('battle').replaceChildren(...rows);
+  $('battle').hidden = false;
+}
+
+function refreshBattleBar() {
+  for (const { b, t, kind, title } of battleButtons) {
+    const team = game.teams[t];
+    const ball = kind === 'ball';
+    const have = ball ? team.balls : team.reserve[kind];
+    const cost = ball ? BALL.cost : UNITS[kind].cost;
+    const label = ball ? 'Cannon' : `Send ${UNITS[kind].name.toLowerCase()}`;
+    const html = `${label}<small>${have ? `${have} ready` : `${cost} g`}</small>`;
+    if (b.innerHTML !== html) b.innerHTML = html;
+    b.classList.toggle('active', have > 0);
+    b.style.opacity = have || team.gold >= cost ? 1 : 0.45;
+    title.textContent = `${NAMES[t]}: ${Math.floor(team.gold)} gold (+${sim.income(game, t)}/s)`;
+  }
+}
+
+// ---------- cannon (first person) ----------
+
+function enterCannon(t) {
+  aim = { team: t, yaw: t === 0 ? 0 : Math.PI, pitch: 0.35 };
+  $('cannon').hidden = false;
+  $('battle').hidden = true;
+  $('top').hidden = false;
+}
+
+function leaveCannon() {
+  aim = null;
+  $('cannon').hidden = true;
+  $('battle').hidden = game.phase !== 'battle';
+}
+
+function turnCannon(dyaw, dpitch) {
+  const base = aim.team === 0 ? 0 : Math.PI;
+  aim.yaw = base + Math.max(-0.6, Math.min(0.6, aim.yaw - base + dyaw));
+  aim.pitch = Math.max(-0.15, Math.min(0.9, aim.pitch + dpitch));
+}
+
+function shoot() {
+  if (!aim) return;
+  if (!sim.fire(game, aim.team, aim.yaw, aim.pitch)) toast(game.teams[aim.team].reload > 0 ? 'Reloading…' : 'No cannonball and not enough gold');
+}
+
+$('leave').addEventListener('click', leaveCannon);
+$('shoot').addEventListener('click', shoot);
+
+// ---------- pointer and keyboard ----------
+
+const canvas = $('view');
+const pointers = new Map();
+let travelled = 0;
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  if (!pointers.size) travelled = 0;
+  else travelled = 99; // a second finger is never a tap
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+});
+canvas.addEventListener('pointermove', (e) => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x;
+  const dy = e.clientY - p.y;
+  travelled += Math.abs(dx) + Math.abs(dy);
+  const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)?.[1];
+  if (aim) turnCannon(dx * 0.003, -dy * 0.003);
+  else if (other) {
+    const before = Math.hypot(p.x - other.x, p.y - other.y);
+    const after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+    if (after > 0) view3d.zoom(before / after);
+    view3d.pan(dx / 2, dy / 2);
+  } else if (p.button === 2 || e.shiftKey) view3d.pan(dx, dy);
+  else if (travelled > 8) view3d.rotate(dx, dy);
+  p.x = e.clientX;
+  p.y = e.clientY;
+});
+const release = (e) => {
+  const p = pointers.get(e.pointerId);
+  pointers.delete(e.pointerId);
+  if (!p || e.type !== 'pointerup' || p.button !== 0 || travelled > 8 || paused || game.phase !== 'build') return;
+  const cell = view3d.pick(e.clientX, e.clientY);
+  if (!cell) return;
+  const ok = tool === 'remove' ? sim.remove(game, builder, cell.x, cell.z) : sim.place(game, builder, tool, cell.x, cell.z);
+  if (!ok && tool !== 'remove') {
+    const cost = (BUILD[tool] || UNITS[tool]).cost;
+    toast(!sim.canBuildAt(builder, cell.x, cell.z) ? 'Build on your own coloured ground' : game.teams[builder].gold < cost ? 'Not enough gold' : "That can't go there");
+  }
+};
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (!aim) view3d.zoom(e.deltaY > 0 ? 1.1 : 0.9);
+}, { passive: false });
+
+window.addEventListener('keydown', (e) => {
+  if (!aim) return;
+  const turn = { ArrowLeft: [-0.03, 0], ArrowRight: [0.03, 0], ArrowUp: [0, 0.02], ArrowDown: [0, -0.02] }[e.key];
+  if (turn) turnCannon(...turn);
+  if (e.key === ' ') shoot();
+  if (e.key === 'Escape') leaveCannon();
+  if (turn || e.key === ' ') e.preventDefault();
+});
+
+for (const b of document.querySelectorAll('[data-view]')) {
+  b.addEventListener('click', () => {
+    if (aim) leaveCannon();
+    const v = b.dataset.view;
+    if (game.phase === 'build' && v !== 'field' && Number(v) !== builder) return toast('The enemy base is secret until the battle');
+    view3d.view(v === 'field' ? v : Number(v));
+  });
+}
+
+// ---------- match flow ----------
+
+function newGame(chosen) {
+  mode = chosen;
+  game = sim.createGame();
+  ai = null;
+  view3d.reset();
+  $('top').hidden = false;
+  $('battle').hidden = true;
+  leaveCannon();
+  startBuild(0);
+}
+
+function menu() {
+  $('build').hidden = true;
+  $('battle').hidden = true;
+  $('cannon').hidden = true;
+  aim = null;
+  overlay('FortressBuild', 'Start a new match?', [
+    button('Play the computer', '', () => newGame('ai')),
+    button('2 players, one device', '', () => newGame('two')),
+  ]);
+}
+$('quit').addEventListener('click', menu);
+for (const b of document.querySelectorAll('#choices [data-mode]')) b.addEventListener('click', () => newGame(b.dataset.mode));
+
+function finish() {
+  leaveCannon();
+  $('battle').hidden = true;
+  const w = game.winner;
+  const title = w === null ? 'Draw' : mode === 'ai' ? (w === 0 ? 'Victory!' : 'Defeat') : `${NAMES[w]} wins!`;
+  overlay(title, w === null ? 'Time ran out.' : `${NAMES[w]} carried the treasure home.`, [
+    button('Play again', '', () => newGame(mode)),
+  ]);
+}
+
+// ---------- loop ----------
+
+let last = performance.now();
+let acc = 0;
+const STEP = 1 / 30;
+
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  const events = [];
+  if (!paused && game.phase === 'battle') {
+    for (acc += dt; acc >= STEP; acc -= STEP) {
+      ai?.(game, STEP);
+      sim.step(game, STEP);
+      events.push(...game.events.splice(0));
+    }
+    for (const e of events) {
+      if (e.type === 'stolen') toast(`${NAMES[e.team]} treasure has been stolen!`);
+      if (e.type === 'returned') toast(`${NAMES[e.team]} treasure is back home`);
+    }
+    refreshBattleBar();
+    if (game.phase === 'over') finish();
+  }
+  game.events = events;
+
+  const team = game.teams[builder];
+  if (game.phase === 'build') {
+    $('status').textContent = mode ? `${NAMES[builder]} is building · ${team.gold} gold` : '';
+    for (const b of toolButtons) b.classList.toggle('active', b.dataset.tool === tool);
+    for (const [kind, s] of Object.entries(stockLabels)) {
+      const n = kind === 'ball' ? team.balls : team.reserve[kind];
+      s.span.textContent = `${s.label} ${n} · ${s.cost}g`;
+    }
+  } else {
+    const left = Math.max(0, Math.ceil(TIME_LIMIT - game.time));
+    const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    $('status').textContent = aim
+      ? `${NAMES[aim.team]} cannon · ${game.teams[aim.team].balls} balls · ${Math.floor(game.teams[aim.team].gold)} gold`
+      : `${clock} · defend your treasure, steal theirs`;
+  }
+
+  // while building, the other player's base stays hidden
+  view3d.draw(game, dt, { hidden: game.phase === 'build' ? 1 - builder : -1, aim });
+  game.events = [];
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
