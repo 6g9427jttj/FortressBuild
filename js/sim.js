@@ -10,7 +10,7 @@ export function createGame() {
       balls: 0,
       reserve: { sword: 0, archer: 0, breaker: 0 },
       reload: 0,
-      treasure: { x: KEEP[t].x + 1.5, z: KEEP[t].z + 1.5, carrier: null, dropped: 0 },
+      treasure: { ...doorSpot(t), carrier: null, dropped: 0 },
     })),
     grid: new Array(COLS * ROWS).fill(null),
     units: [],
@@ -31,7 +31,12 @@ export function inZone(t, x, z) {
   return t === 0 ? x < ZONE : x >= COLS - ZONE;
 }
 
-export const canBuildAt = (t, x, z) => inZone(t, x, z) && !inKeep(t, x, z);
+// The cell in front of the keep door: the treasure stands here.
+export const doorCell = (t) => ({ x: t === 0 ? KEEP[0].x + 3 : KEEP[1].x - 1, z: KEEP[t].z + 1 });
+export const doorSpot = (t) => ({ x: doorCell(t).x + 0.5, z: doorCell(t).z + 0.5 });
+
+export const canBuildAt = (t, x, z) =>
+  inZone(t, x, z) && !inKeep(t, x, z) && !(x === doorCell(t).x && z === doorCell(t).z);
 
 // ---------- build phase ----------
 
@@ -237,6 +242,7 @@ export function nextStep(g, u, goal) {
       const nx = x + dx;
       const nz = z + dz;
       if (nx < 0 || nz < 0 || nx >= COLS || nz >= ROWS) continue;
+      if (inKeep(0, nx, nz) || inKeep(1, nx, nz)) continue; // keeps are solid
       const j = idx(nx, nz);
       const cell = g.grid[j];
       const breakCost = cell && cell.team !== u.team ? (cell.hp / def.siege) * def.cooldown * def.speed : 0;
@@ -335,7 +341,7 @@ function think(g, u, dt) {
   }
 
   // Swordsmen steal and carry home; archers and breakers escort.
-  const goal = u.carrying ? cannonMuzzle(u.team) : prize;
+  const goal = u.carrying ? doorSpot(u.team) : prize;
   walk(g, u, goal, dt);
 
   if (u.kind !== 'sword') return;
@@ -343,7 +349,7 @@ function think(g, u, dt) {
     u.carrying = true;
     prize.carrier = u.id;
     g.events.push({ type: 'stolen', team: 1 - u.team });
-  } else if (u.carrying && inKeep(u.team, Math.floor(u.x), Math.floor(u.z))) {
+  } else if (u.carrying && Math.hypot(doorSpot(u.team).x - u.x, doorSpot(u.team).z - u.z) < 0.6) {
     g.winner = u.team;
     g.phase = 'over';
   }
@@ -351,7 +357,7 @@ function think(g, u, dt) {
 
 function updateTreasure(g, t, dt) {
   const tr = g.teams[t].treasure;
-  const home = { x: KEEP[t].x + 1.5, z: KEEP[t].z + 1.5 };
+  const home = doorSpot(t);
   if (tr.carrier !== null) {
     const c = g.units.find((u) => u.id === tr.carrier && u.hp > 0);
     if (c) {

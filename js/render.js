@@ -252,9 +252,7 @@ export function createRenderer(canvas) {
 
     treasures.forEach((mesh, t) => {
       const tr = g.teams[t].treasure;
-      const atHome = tr.carrier === null && !tr.dropped;
-      // at home the chest sits in front of the keep door so it can be seen
-      mesh.position.set(atHome ? tr.x + (t === 0 ? 1.8 : -1.8) : tr.x, tr.carrier === null ? 0.2 : 1.45, tr.z);
+      mesh.position.set(tr.x, tr.carrier === null ? 0.2 : 1.45, tr.z);
     });
 
     for (const e of g.events) if (e.type === 'boom' || e.type === 'break' || e.type === 'hit') burst(e);

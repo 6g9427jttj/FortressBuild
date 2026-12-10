@@ -32,7 +32,7 @@
 
   <div id="cannon" hidden>
     <div class="crosshair"></div>
-    <p>Drag to aim (or arrow keys)</p>
+    <p id="aimhint">Drag to aim</p>
     <div class="row">
       <button id="leave">Leave cannon</button>
       <button id="shoot" class="primary">FIRE</button>
@@ -49,12 +49,17 @@
           <li>Drag to turn the camera, pinch or scroll to zoom, two fingers or right-drag to move.</li>
           <li>Your own soldiers walk through your own walls. Enemy walls must be broken.</li>
           <li>The cannon on your keep is strong but expensive.</li>
+          <li>Shared keyboard: Blue uses A S D F, Red uses H J K L (swords, archers, breakers, cannon).</li>
         </ul>
       </div>
       <div class="row" id="choices">
         <button class="primary" data-mode="ai">Play the computer</button>
         <button data-mode="two">2 players, one device</button>
       </div>
+      <a id="share" href="https://6g9427jttj.github.io/FortressBuild/">
+        <img src="assets/qr.svg" alt="QR code for FortressBuild" width="128" height="128">
+        <span>Scan to play on your phone</span>
+      </a>
     </div>
   </div>
 

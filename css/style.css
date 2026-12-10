@@ -29,8 +29,8 @@ footer { bottom: 0; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
 #cannon button { pointer-events: auto; min-width: 130px; min-height: 56px; }
 #shoot { background: #c0392b; }
 .crosshair { position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px; border: 2px solid #fff; border-radius: 50%; }
-#overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(10, 14, 24, .55); overflow: auto; z-index: 2; }
-.card { background: #222838; border-radius: 16px; padding: 20px; max-width: 480px; display: grid; gap: 14px; }
+#overlay { position: fixed; inset: 0; display: flex; padding: 16px; background: rgba(10, 14, 24, .55); overflow: auto; z-index: 2; }
+.card { margin: auto; background: #222838; border-radius: 16px; padding: 20px; max-width: 480px; display: grid; gap: 14px; }
 .card ul { padding-left: 18px; margin-top: 8px; }
 @media (max-height: 500px) {
   footer { flex-direction: row; flex-wrap: wrap; justify-content: center; }
@@ -44,3 +44,5 @@ footer { bottom: 0; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   .stock span { min-width: 0; flex: 1; font-size: 12px; }
   .stock { min-width: 175px; }
 }
+#share { display: grid; justify-items: center; gap: 4px; color: #fff; font-size: 13px; text-decoration: none; }
+#share img { background: #fff; border-radius: 8px; }

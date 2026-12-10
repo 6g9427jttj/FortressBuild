@@ -42,8 +42,9 @@ function button(label, sub, onClick) {
   return b;
 }
 
-function overlay(title, text, choices) {
+function overlay(title, text, choices, qr = false) {
   paused = true;
+  $('share').hidden = !qr;
   $('title').textContent = title;
   $('text').textContent = text;
   $('choices').replaceChildren(...choices);
@@ -127,6 +128,25 @@ $('ready').addEventListener('click', () => {
 
 // ---------- battle ----------
 
+// Keyboard: one row of four keys per player (sword, archer, breaker, cannon).
+const DEPLOY_KEYS = [
+  ['KeyA', 'KeyS', 'KeyD', 'KeyF'],
+  ['KeyH', 'KeyJ', 'KeyK', 'KeyL'],
+];
+// While in the cannon, the owner's keys aim instead.
+const AIM_KEYS = [
+  { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', fire: ['KeyF', 'Space'], leave: ['KeyQ'], hint: 'A/D turn · W/S up and down · F fire · Q leave' },
+  { left: 'KeyH', right: 'KeyL', up: 'KeyK', down: 'KeyJ', fire: ['Enter'], leave: ['Backspace'], hint: 'H/L turn · K/J up and down · Enter fire · Backspace leave' },
+];
+const KINDS = ['sword', 'archer', 'breaker'];
+const keyName = (code) => code.replace('Key', '');
+const hasKeyboard = window.matchMedia('(pointer: fine)').matches;
+const held = new Set();
+
+function send(t, kind) {
+  if (!sim.deploy(game, t, kind)) toast(`${NAMES[t]}: not enough gold, or army is full`);
+}
+
 let battleButtons = [];
 function makeBattleBar() {
   battleButtons = [];
@@ -136,9 +156,7 @@ function makeBattleBar() {
     const title = document.createElement('b');
     row.append(title);
     for (const kind of ['sword', 'archer', 'breaker']) {
-      const b = button('', '', () => {
-        if (!sim.deploy(game, t, kind)) toast('Not enough gold, or army is full');
-      });
+      const b = button('', '', () => send(t, kind));
       battleButtons.push({ b, t, kind, title });
       row.append(b);
     }
@@ -157,7 +175,8 @@ function refreshBattleBar() {
     const ball = kind === 'ball';
     const have = ball ? team.balls : team.reserve[kind];
     const cost = ball ? BALL.cost : UNITS[kind].cost;
-    const label = ball ? 'Cannon' : `Send ${UNITS[kind].name.toLowerCase()}`;
+    const key = hasKeyboard ? ` [${keyName(DEPLOY_KEYS[t][ball ? 3 : KINDS.indexOf(kind)])}]` : '';
+    const label = (ball ? 'Cannon' : `Send ${UNITS[kind].name.toLowerCase()}`) + key;
     const html = `${label}<small>${have ? `${have} ready` : `${cost} g`}</small>`;
     if (b.innerHTML !== html) b.innerHTML = html;
     b.classList.toggle('active', have > 0);
@@ -171,6 +190,7 @@ function refreshBattleBar() {
 function enterCannon(t) {
   aim = { team: t, yaw: t === 0 ? 0 : Math.PI, pitch: 0.35 };
   $('cannon').hidden = false;
+  $('aimhint').textContent = hasKeyboard ? `Drag or: ${AIM_KEYS[t].hint}` : 'Drag to aim';
   $('battle').hidden = true;
   $('top').hidden = false;
 }
@@ -246,13 +266,46 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 window.addEventListener('keydown', (e) => {
-  if (!aim) return;
-  const turn = { ArrowLeft: [-0.03, 0], ArrowRight: [0.03, 0], ArrowUp: [0, 0.02], ArrowDown: [0, -0.02] }[e.key];
-  if (turn) turnCannon(...turn);
-  if (e.key === ' ') shoot();
-  if (e.key === 'Escape') leaveCannon();
-  if (turn || e.key === ' ') e.preventDefault();
+  if (paused || game.phase !== 'battle' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const code = e.code;
+  if (aim) {
+    const keys = AIM_KEYS[aim.team];
+    const arrow = code.startsWith('Arrow');
+    if (arrow || [keys.left, keys.right, keys.up, keys.down].includes(code)) {
+      held.add(code);
+      return e.preventDefault();
+    }
+    if (keys.fire.includes(code) || code === 'Space') {
+      if (!e.repeat) shoot();
+      return e.preventDefault();
+    }
+    if (keys.leave.includes(code) || code === 'Escape') {
+      leaveCannon();
+      return e.preventDefault();
+    }
+  }
+  const players = mode === 'two' ? [0, 1] : [0];
+  for (const t of players) {
+    const i = DEPLOY_KEYS[t].indexOf(code);
+    if (i < 0 || (aim && aim.team === t)) continue;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (i < 3) send(t, KINDS[i]);
+    else if (aim) toast('The other cannon is in use');
+    else enterCannon(t);
+  }
 });
+window.addEventListener('keyup', (e) => held.delete(e.code));
+window.addEventListener('blur', () => held.clear());
+
+function aimWithKeys(dt) {
+  if (!aim) return held.clear();
+  const k = AIM_KEYS[aim.team];
+  const axis = (minus, plus) =>
+    (held.has(k[plus]) || held.has(`Arrow${plus[0].toUpperCase()}${plus.slice(1)}`) ? 1 : 0) -
+    (held.has(k[minus]) || held.has(`Arrow${minus[0].toUpperCase()}${minus.slice(1)}`) ? 1 : 0);
+  turnCannon(axis('left', 'right') * 0.6 * dt, axis('down', 'up') * 0.4 * dt);
+}
 
 for (const b of document.querySelectorAll('[data-view]')) {
   b.addEventListener('click', () => {
@@ -284,7 +337,7 @@ function menu() {
   overlay('FortressBuild', 'Start a new match?', [
     button('Play the computer', '', () => newGame('ai')),
     button('2 players, one device', '', () => newGame('two')),
-  ]);
+  ], true);
 }
 $('quit').addEventListener('click', menu);
 for (const b of document.querySelectorAll('#choices [data-mode]')) b.addEventListener('click', () => newGame(b.dataset.mode));
@@ -308,6 +361,7 @@ const STEP = 1 / 30;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  aimWithKeys(dt);
   const events = [];
   if (!paused && game.phase === 'battle') {
     for (acc += dt; acc >= STEP; acc -= STEP) {

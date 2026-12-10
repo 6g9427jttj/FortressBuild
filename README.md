@@ -14,6 +14,13 @@ hire an army, and have a swordsman carry the enemy treasure back to your keep.
 
 Canvas with WebGL (via Three.js, included in `vendor/`), Pointer Events for touch and mouse, ES modules.
 
+## Controls for a shared keyboard
+
+| | Swords | Archers | Breakers | Cannon | In the cannon |
+|---|---|---|---|---|---|
+| Blue | A | S | D | F | A/D turn, W/S up and down, F fire, Q leave |
+| Red | H | J | K | L | H/L turn, K/J up and down, Enter fire, Backspace leave |
+
 ## Files
 
 | File | Contents |

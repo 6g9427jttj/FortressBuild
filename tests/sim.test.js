@@ -58,3 +58,16 @@ const bots = [createAI(0), createAI(1)];
 run(g, 600, (game, dt) => bots.forEach((b) => b(game, dt)));
 console.log(`AI match: winner=${g.winner} after ${g.time.toFixed(0)}s, units alive ${g.units.length}`);
 console.log('all tests passed');
+
+// keeps are solid: nobody ever walks into one, and the treasure can still be won
+g = sim.createGame();
+sim.startBattle(g);
+sim.deploy(g, 0, 'sword');
+sim.deploy(g, 1, 'archer');
+run(g, 120, (game) => {
+  for (const u of game.units) {
+    for (const t of [0, 1]) assert.ok(!sim.inKeep(t, Math.floor(u.x), Math.floor(u.z)), 'unit inside a keep');
+  }
+});
+assert.equal(g.winner, 0);
+console.log('keep collision test passed');
