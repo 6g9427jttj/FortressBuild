@@ -1,21 +1,29 @@
 // Everything 3D: scene, cameras and keeping meshes in step with the game state.
 import * as THREE from 'three';
-import { COLS, ROWS, ZONE, KEEP } from './config.js?v=3';
-import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=3';
-import { BALL } from './config.js?v=3';
-
-const TEAM = [0x2f6fe0, 0xd8463a];
+import { COLS, ROWS, ZONE, KEEP } from './config.js?v=4';
+import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=4';
+import { BALL } from './config.js?v=4';
+import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture } from './models.js?v=4';
+import { createScenery } from './scenery.js?v=4';
 
 export function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9fd0ee);
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 300);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x556b44, 1.6));
-  const sun = new THREE.DirectionalLight(0xfff2d0, 1.6);
-  sun.position.set(8, 20, 12);
-  scene.add(sun);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+  scene.add(new THREE.HemisphereLight(0xdcefff, 0x59703f, 1.5));
+  const sun = new THREE.DirectionalLight(0xffedc4, 1.9);
+  sun.position.set(COLS / 2 - 10, 22, ROWS / 2 + 14);
+  sun.target.position.set(COLS / 2, 0, ROWS / 2);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 18, bottom: -18, near: 1, far: 70 });
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
+  scene.add(sun, sun.target);
+  const scenery = createScenery(scene);
 
   const mat = (color) => new THREE.MeshLambertMaterial({ color });
   const box = (w, h, d, color, x = 0, y = 0, z = 0) => {
@@ -24,12 +32,25 @@ export function createRenderer(canvas) {
     return m;
   };
 
-  // ground, build zones and grid lines
-  scene.add(box(COLS + 30, 1, ROWS + 24, 0x6aa352, COLS / 2, -0.52, ROWS / 2));
-  for (let t = 0; t < 2; t++) {
-    const cx = t === 0 ? ZONE / 2 : COLS - ZONE / 2;
-    scene.add(box(ZONE, 0.02, ROWS, t === 0 ? 0x7d9fbe : 0xbf948a, cx, -0.01, ROWS / 2));
-  }
+  // battlefield: tinted build zones, a trampled strip in the middle, grid lines
+  const turf = (color, x, width) => {
+    const map = grassTexture(color);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(width / 6, ROWS / 6);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(width, ROWS), new THREE.MeshLambertMaterial({ map }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, -0.005, ROWS / 2);
+    m.receiveShadow = true;
+    scene.add(m);
+  };
+  turf('#7f9fb4', ZONE / 2, ZONE);
+  turf('#bd9482', COLS - ZONE / 2, ZONE);
+  turf('#8d9a52', COLS / 2, COLS - 2 * ZONE);
+  const road = box(COLS - 6, 0.01, 2.2, 0xa98c5c, COLS / 2, -0.001, ROWS / 2);
+  road.receiveShadow = true;
+  scene.add(road);
+  // low border posts around the field
+  for (let x = 0; x <= COLS; x += 2) for (const z of [-0.25, ROWS + 0.25]) scene.add(box(0.18, 0.4, 0.18, x < ZONE ? TEAM[0] : x > COLS - ZONE ? TEAM[1] : 0x7a5a36, x, 0.2, z));
   const lines = [];
   for (let x = 0; x <= COLS; x++) lines.push(x, 0.01, 0, x, 0.01, ROWS);
   for (let z = 0; z <= ROWS; z++) lines.push(0, 0.01, z, COLS, 0.01, z);
@@ -39,37 +60,33 @@ export function createRenderer(canvas) {
 
   // keeps with rooftop cannons
   const keeps = [0, 1].map((t) => {
-    const k = new THREE.Group();
-    k.add(box(2.9, 3, 2.9, 0xb9b2a6));
-    k.children[0].position.y = 1.5;
-    k.add(box(3, 0.25, 3, TEAM[t], 0, 3.1, 0));
-    for (const x of [-1.35, 1.35]) for (const z of [-1.35, 1.35]) k.add(box(0.3, 0.5, 0.3, 0xb9b2a6, x, 3.45, z));
-    k.add(box(0.05, 1.1, 0.8, 0x5a3b22, t === 0 ? 1.46 : -1.46, 0.55, 0));
-    const cannon = new THREE.Group();
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 1.2, 12), mat(0x22252b));
-    barrel.rotation.z = -Math.PI / 2;
-    barrel.position.x = 0.45;
-    cannon.add(barrel, box(0.5, 0.3, 0.6, 0x5a3b22, 0, -0.2, 0));
+    const { group, flags } = keepModel(t);
+    const cannon = cannonModel();
     cannon.position.y = 3.7;
     cannon.rotation.y = t === 0 ? 0 : Math.PI;
-    k.add(cannon);
-    k.position.set(KEEP[t].x + 1.5, 0, KEEP[t].z + 1.5);
-    scene.add(k);
-    return { group: k, cannon };
+    group.add(cannon);
+    group.position.set(KEEP[t].x + 1.5, 0, KEEP[t].z + 1.5);
+    scene.add(group);
+    return { group, cannon, flags };
   });
 
   const treasures = [0, 1].map((t) => {
-    const g = new THREE.Group();
-    g.add(box(0.55, 0.35, 0.4, 0xffcc22), box(0.6, 0.12, 0.45, TEAM[t], 0, 0.23, 0));
-    scene.add(g);
-    return g;
+    const chest = chestModel(t);
+    scene.add(chest);
+    return chest;
   });
 
-  const blockMats = { wood: mat(0xa8743f), stone: mat(0x8d929a), mine: mat(0x5b4b3a) };
+  const textured = (map) => new THREE.MeshLambertMaterial({ map });
+  const blockMats = {
+    wood: textured(woodTexture()),
+    stone: textured(brickTexture('#5d626b', ['#9aa0aa', '#8b919b', '#a7adb5'])()),
+    mine: textured(brickTexture('#33291f', ['#6d5a45', '#5d4b39', '#7a664e'])()),
+  };
+  const cubeGeo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
   const blocks = new THREE.Group();
   scene.add(blocks);
   const edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.98, 0.98, 0.98));
-  const edgeMat = new THREE.LineBasicMaterial({ color: 0x333333 });
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x333333, transparent: true, opacity: 0.5 });
   let signature = '';
 
   function syncBlocks(g, hidden) {
@@ -89,11 +106,16 @@ export function createRenderer(canvas) {
           m = m.clone();
           m.color.multiplyScalar(0.45 + (0.55 * c.hp) / c.max);
         }
-        const cube = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.98, 0.98), m);
+        const cube = new THREE.Mesh(cubeGeo, m);
         cube.position.set(x, level + 0.49, z);
         cube.userData = { cell: { x: i % COLS, z: Math.floor(i / COLS) }, own: damaged };
+        cube.castShadow = cube.receiveShadow = true;
         cube.add(new THREE.LineSegments(edgeGeo, edgeMat));
-        if (kind === 'mine') cube.add(box(0.5, 0.2, 0.5, 0xffd54a, 0, 0.55, 0), box(1, 0.12, 1, TEAM[c.team], 0, 0.3, 0));
+        if (kind === 'mine') {
+          const top = mineTop(c.team);
+          top.position.y = 0.5;
+          cube.add(top);
+        }
         blocks.add(cube);
       });
     });
@@ -102,22 +124,27 @@ export function createRenderer(canvas) {
   // soldiers
   const unitMeshes = new Map();
   function makeUnit(u) {
-    const g = new THREE.Group();
-    const wide = u.kind === 'breaker' ? 0.5 : 0.32;
-    g.add(
-      box(wide, 0.45, 0.25, TEAM[u.team], 0, 0.42, 0),
-      box(0.24, 0.24, 0.24, 0xf0c39a, 0, 0.78, 0),
-      box(0.1, 0.22, 0.12, 0x333333, -0.09, 0.1, 0),
-      box(0.1, 0.22, 0.12, 0x333333, 0.09, 0.1, 0),
-    );
-    const hand = wide / 2 + 0.07;
-    if (u.kind === 'sword') g.add(box(0.06, 0.55, 0.06, 0xdfe6ee, hand, 0.68, 0.12), box(0.28, 0.1, 0.28, 0x9aa0a8, 0, 0.93, 0));
-    if (u.kind === 'archer') g.add(box(0.05, 0.6, 0.05, 0x6b4423, hand, 0.55, 0.15), box(0.28, 0.14, 0.28, 0x2f6b34, 0, 0.93, 0));
-    if (u.kind === 'breaker') g.add(box(0.08, 0.7, 0.08, 0x6b4423, hand, 0.6, 0.1), box(0.34, 0.24, 0.24, 0x44474d, hand, 0.98, 0.1));
+    const g = unitModel(u.kind, u.team);
     g.scale.setScalar(1.15);
     g.rotation.y = u.team === 0 ? Math.PI / 2 : -Math.PI / 2;
+    g.position.set(u.x, u.y, u.z);
     scene.add(g);
     return g;
+  }
+
+  // walking legs and a lunge when the unit strikes
+  function animate(m, u, dt) {
+    const a = m.userData;
+    const moved = Math.hypot(u.x - m.position.x, u.z - m.position.z);
+    a.phase = moved > 0.001 ? a.phase + moved * 9 : 0;
+    const leg = Math.sin(a.phase) * 0.7;
+    a.legs[0].rotation.x = leg;
+    a.legs[1].rotation.x = -leg;
+    if (u.cd > a.cd + 0.1) a.swing = 0.3;
+    a.cd = u.cd;
+    a.swing = Math.max(0, a.swing - dt);
+    a.body.rotation.x = Math.sin((a.swing / 0.3) * Math.PI) * 0.45;
+    a.body.position.y = Math.abs(Math.sin(a.phase)) * 0.04;
   }
 
   const arrowGeo = new THREE.BoxGeometry(0.05, 0.05, 0.45);
@@ -222,6 +249,7 @@ export function createRenderer(canvas) {
       let m = unitMeshes.get(u.id);
       if (!m) unitMeshes.set(u.id, (m = makeUnit(u)));
       seen.add(u.id);
+      animate(m, u, dt);
       m.position.set(u.x, u.y, u.z);
       if (u.face !== undefined) m.rotation.y = u.face;
     }
@@ -254,6 +282,19 @@ export function createRenderer(canvas) {
       const tr = g.teams[t].treasure;
       mesh.position.set(tr.x, tr.carrier === null ? 0.2 : 1.45, tr.z);
     });
+
+    scenery.update(dt);
+    const time = performance.now() / 250;
+    for (const k of keeps) {
+      for (const flag of k.flags) {
+        const pos = flag.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = flag.userData.base[i * 3];
+          pos.setZ(i, Math.sin(time + x * 8) * 0.09 * (x + 0.375));
+        }
+        pos.needsUpdate = true;
+      }
+    }
 
     for (const e of g.events) if (e.type === 'boom' || e.type === 'break' || e.type === 'hit') burst(e);
     for (let i = particles.length - 1; i >= 0; i--) {

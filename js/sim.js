@@ -1,5 +1,5 @@
 // Pure game rules: no DOM, no 3D, so it can be tested in Node.
-import { COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, BUILD, UNITS, BALL, KEEP } from './config.js?v=3';
+import { COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, BUILD, UNITS, BALL, KEEP } from './config.js?v=4';
 
 export const idx = (x, z) => z * COLS + x;
 

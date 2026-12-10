@@ -1,6 +1,6 @@
 // Computer opponent. It plays by the same rules and the same gold as a human.
-import { KEEP, UNITS, BALL, COLS } from './config.js?v=3';
-import { place, stock, deploy, fire, cannonMuzzle, idx } from './sim.js?v=3';
+import { KEEP, UNITS, BALL, COLS } from './config.js?v=4';
+import { place, stock, deploy, fire, cannonMuzzle, idx } from './sim.js?v=4';
 
 export function aiBuild(g, t, random = Math.random) {
   const k = KEEP[t];
