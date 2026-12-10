@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>FortressBuild</title>
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -16,6 +16,7 @@
       <button data-view="0">Blue base</button>
       <button data-view="field">Field</button>
       <button data-view="1">Red base</button>
+      <button id="sound">🔊</button>
       <button id="quit">Menu</button>
     </div>
   </header>
@@ -23,6 +24,11 @@
   <div id="toast" role="status"></div>
 
   <footer id="build" hidden>
+    <div class="row" id="presets">
+      <button id="auto">Auto-build</button>
+      <button id="load">My last fortress</button>
+      <button id="clear">Clear</button>
+    </div>
     <div class="row" id="tools"></div>
     <div class="row" id="shop"></div>
     <button id="ready" class="primary">Ready</button>
@@ -49,8 +55,15 @@
           <li>Drag to turn the camera, pinch or scroll to zoom, two fingers or right-drag to move.</li>
           <li>Your own soldiers walk through your own walls. Enemy walls must be broken.</li>
           <li>The cannon on your keep is strong but expensive.</li>
+          <li>After 5 minutes comes sudden death: triple gold and weaker walls.</li>
           <li>Shared keyboard: Blue uses A S D F, Red uses H J K L (swords, archers, breakers, cannon).</li>
         </ul>
+      </div>
+      <div class="row" id="levels">
+        <span>Computer:</span>
+        <button data-level="easy">Easy</button>
+        <button data-level="normal">Normal</button>
+        <button data-level="hard">Hard</button>
       </div>
       <div class="row" id="choices">
         <button class="primary" data-mode="ai">Play the computer</button>
@@ -61,6 +74,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=5"></script>
+  <script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Pure game rules: no DOM, no 3D, so it can be tested in Node.
-import { COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, BUILD, UNITS, BALL, KEEP } from './config.js?v=5';
+import { COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, SUDDEN_DEATH, BUILD, UNITS, BALL, KEEP } from './config.js?v=6';
 
 export const idx = (x, z) => z * COLS + x;
 
@@ -116,6 +116,75 @@ export function startBattle(g) {
   g.phase = 'battle';
 }
 
+// Refund everything on one side.
+export function clearSide(g, t) {
+  if (g.phase !== 'build') return;
+  for (let z = 0; z < ROWS; z++) for (let x = 0; x < COLS; x++) while (remove(g, t, x, z));
+  for (const kind of Object.keys(UNITS)) while (stock(g, t, kind, -1));
+  while (stock(g, t, 'ball', -1));
+}
+
+// A fortress as plain data, relative to the player's own side so either player can load it.
+const mirror = (t, x) => (t === 0 ? x : COLS - 1 - x);
+
+export function exportSide(g, t) {
+  const blocks = [];
+  g.grid.forEach((c, i) => {
+    if (c && c.team === t) blocks.push([mirror(t, i % COLS), Math.floor(i / COLS), [...c.layers]]);
+  });
+  const guards = g.units.filter((u) => u.team === t && u.guard).map((u) => [mirror(t, Math.floor(u.x)), Math.floor(u.z), u.kind]);
+  const { reserve, balls } = g.teams[t];
+  return { blocks, guards, reserve: { ...reserve }, balls };
+}
+
+// Goes through the normal rules, so edited or broken data cannot cheat.
+export function importSide(g, t, data) {
+  clearSide(g, t);
+  const list = (v) => (Array.isArray(v) ? v.slice(0, 200) : []);
+  const own = (table, key) => typeof key === 'string' && Object.hasOwn(table, key);
+  for (const [x, z, layers] of list(data?.blocks)) {
+    if (!Number.isInteger(x) || !Number.isInteger(z)) continue;
+    for (const kind of list(layers)) if (own(BUILD, kind)) place(g, t, kind, mirror(t, x), z);
+  }
+  for (const [x, z, kind] of list(data?.guards)) {
+    if (Number.isInteger(x) && Number.isInteger(z) && own(UNITS, kind)) place(g, t, kind, mirror(t, x), z);
+  }
+  for (const kind of Object.keys(UNITS)) {
+    for (let i = 0; i < Math.min(data?.reserve?.[kind] | 0, MAX_UNITS); i++) stock(g, t, kind, 1);
+  }
+  for (let i = 0; i < Math.min(data?.balls | 0, 20); i++) stock(g, t, 'ball', 1);
+}
+
+export const suddenDeath = (g) => g.time >= SUDDEN_DEATH;
+const siegeBoost = (g) => (suddenDeath(g) ? 2 : 1);
+
+// Soldiers standing on top of each other drift apart, but never into walls or keeps.
+function separate(g) {
+  const ground = g.units.filter((u) => u.y === 0);
+  for (let i = 0; i < ground.length; i++) {
+    for (let j = i + 1; j < ground.length; j++) {
+      const a = ground[i];
+      const b = ground[j];
+      let dx = b.x - a.x;
+      let dz = b.z - a.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= 0.36) continue;
+      if (d < 0.001) { dx = 0; dz = 1; } else { dx /= d; dz /= d; }
+      const push = (0.36 - d) * 0.15;
+      nudge(g, a, -dx * push, -dz * push);
+      nudge(g, b, dx * push, dz * push);
+    }
+  }
+}
+
+function nudge(g, u, dx, dz) {
+  const x = Math.floor(u.x + dx);
+  const z = Math.floor(u.z + dz);
+  if (x < 0 || z < 0 || x >= COLS || z >= ROWS || g.grid[idx(x, z)] || inKeep(0, x, z) || inKeep(1, x, z)) return;
+  u.x += dx;
+  u.z += dz;
+}
+
 // ---------- battle ----------
 
 function spawn(g, team, kind, x, z, guard) {
@@ -136,6 +205,7 @@ export function deploy(g, t, kind) {
   const x = t === 0 ? KEEP[0].x + 3.4 : KEEP[1].x - 0.4;
   const z = KEEP[t].z + 0.5 + (g.nextId % 3);
   spawn(g, t, kind, x, z, false);
+  g.events.push({ type: 'deploy', team: t });
   return true;
 }
 
@@ -280,6 +350,7 @@ function attack(g, u, target) {
   u.cd = def.cooldown;
   u.face = Math.atan2(target.x - u.x, target.z - u.z);
   if (u.kind === 'archer') {
+    g.events.push({ type: 'arrow' });
     g.projectiles.push({ type: 'arrow', team: u.team, x: u.x, y: u.y + 0.8, z: u.z, target: target.id, damage: def.damage });
   } else {
     target.hp -= def.damage;
@@ -296,7 +367,7 @@ function walk(g, u, goal, dt) {
     if (u.cd <= 0) {
       u.cd = def.cooldown;
       u.face = Math.atan2(to.x - u.x, to.z - u.z);
-      damageCell(g, step.i, def.siege);
+      damageCell(g, step.i, def.siege * siegeBoost(g));
       g.events.push({ type: 'hit', x: to.x, y: 0.6, z: to.z });
     }
     return;
@@ -418,12 +489,15 @@ function updateProjectiles(g, dt) {
 }
 
 export function income(g, t) {
-  return BASE_INCOME + g.grid.filter((c) => c && c.team === t && c.kind === 'mine').length * MINE_INCOME;
+  const mines = g.grid.filter((c) => c && c.team === t && c.kind === 'mine').length;
+  return (BASE_INCOME + mines * MINE_INCOME) * (suddenDeath(g) ? 3 : 1);
 }
 
 export function step(g, dt) {
   if (g.phase !== 'battle') return;
+  const before = suddenDeath(g);
   g.time += dt;
+  if (!before && suddenDeath(g)) g.events.push({ type: 'sudden' });
   if (g.time >= TIME_LIMIT) {
     g.phase = 'over';
     return; // winner stays null: a draw
@@ -440,6 +514,7 @@ export function step(g, dt) {
       u.y = cell ? Math.min(u.y, cell.level) : 0;
     }
   }
+  separate(g);
   updateProjectiles(g, dt);
   g.units = g.units.filter((u) => u.hp > 0);
   updateTreasure(g, 0, dt);

@@ -1,8 +1,9 @@
 // Screens, input and the game loop.
-import * as sim from './sim.js?v=5';
-import { createAI, aiBuild } from './ai.js?v=5';
-import { createRenderer } from './render.js?v=5';
-import { BUILD, UNITS, BALL, TIME_LIMIT } from './config.js?v=5';
+import * as sim from './sim.js?v=6';
+import { createAI, aiBuild, LEVELS } from './ai.js?v=6';
+import * as audio from './audio.js?v=6';
+import { createRenderer } from './render.js?v=6';
+import { BUILD, UNITS, BALL, TIME_LIMIT, SUDDEN_DEATH } from './config.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const NAMES = ['Blue', 'Red'];
@@ -23,6 +24,19 @@ let tool = 'wood';
 let ai = null;
 let aim = null;
 let paused = true;
+
+// Small conveniences remembered in this browser only.
+const store = {
+  get(key) {
+    try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  },
+};
+let level = ['easy', 'normal', 'hard'].includes(store.get('fb-level')) ? store.get('fb-level') : 'normal';
+window.addEventListener('pointerdown', audio.unlock, true);
+window.addEventListener('keydown', audio.unlock, true);
 view3d.view('field');
 
 // ---------- helpers ----------
@@ -43,6 +57,7 @@ function button(label, sub, onClick) {
 }
 
 function overlay(title, text, choices) {
+  $('levels').hidden = true;
   paused = true;
   held.clear();
   $('qr').hidden = true;
@@ -56,6 +71,11 @@ const closeOverlay = () => {
   $('overlay').hidden = true;
   paused = false;
 };
+
+function deny(message) {
+  toast(message);
+  audio.play('deny');
+}
 
 // ---------- build phase ----------
 
@@ -88,23 +108,40 @@ $('shop').replaceChildren(
     const span = document.createElement('span');
     stockLabels[kind] = { span, label: label.replace('Attackers: ', ''), cost };
     const change = (n) => {
-      if (!sim.stock(game, builder, kind, n) && n > 0) toast('Not enough gold');
+      if (sim.stock(game, builder, kind, n)) audio.play('place');
+      else if (n > 0) deny('Not enough gold');
     };
     box.append(button('−', '', () => change(-1)), span, button('+', '', () => change(1)));
     return box;
   }),
 );
 
+$('auto').addEventListener('click', () => {
+  sim.clearSide(game, builder);
+  aiBuild(game, builder);
+  audio.play('place');
+  toast('Fortress built. Change anything you like.');
+});
+$('load').addEventListener('click', () => {
+  const saved = store.get('fb-fortress');
+  if (!saved) return;
+  sim.importSide(game, builder, saved);
+  audio.play('place');
+});
+$('clear').addEventListener('click', () => sim.clearSide(game, builder));
+
 function startBuild(t) {
   builder = t;
   tool = 'wood';
   view3d.view(t);
   $('build').hidden = false;
+  $('load').disabled = !store.get('fb-fortress');
   closeOverlay();
   toast(`${NAMES[t]}: build your defence and buy your attack army`);
 }
 
 $('ready').addEventListener('click', () => {
+  store.set('fb-fortress', sim.exportSide(game, builder));
   if (mode === 'two' && builder === 0) {
     $('build').hidden = true;
     builder = 1;
@@ -114,8 +151,9 @@ $('ready').addEventListener('click', () => {
   }
   $('build').hidden = true;
   if (mode === 'ai') {
+    game.teams[1].gold += LEVELS[level].bonus;
     aiBuild(game, 1);
-    ai = createAI(1);
+    ai = createAI(1, Math.random, level);
   }
   overlay('Battle!', 'Send soldiers to break in. A swordsman must carry the enemy treasure home to win.', [
     button('Fight', '', () => {
@@ -145,7 +183,7 @@ const hasKeyboard = window.matchMedia('(any-pointer: fine)').matches;
 const held = new Set();
 
 function send(t, kind) {
-  if (!sim.deploy(game, t, kind)) toast(`${NAMES[t]}: not enough gold, or army is full`);
+  if (!sim.deploy(game, t, kind)) deny(`${NAMES[t]}: not enough gold, or army is full`);
 }
 
 let battleButtons = [];
@@ -210,7 +248,7 @@ function turnCannon(dyaw, dpitch) {
 
 function shoot() {
   if (!aim) return;
-  if (!sim.fire(game, aim.team, aim.yaw, aim.pitch)) toast(game.teams[aim.team].reload > 0 ? 'Reloading…' : 'No cannonball and not enough gold');
+  if (!sim.fire(game, aim.team, aim.yaw, aim.pitch)) deny(game.teams[aim.team].reload > 0 ? 'Reloading…' : 'No cannonball and not enough gold');
 }
 
 $('leave').addEventListener('click', leaveCannon);
@@ -247,6 +285,25 @@ canvas.addEventListener('pointermove', (e) => {
   p.x = e.clientX;
   p.y = e.clientY;
 });
+function canPlace(cell) {
+  const team = game.teams[builder];
+  const c = game.grid[sim.idx(cell.x, cell.z)];
+  const guard = game.units.some((u) => u.team === builder && Math.floor(u.x) === cell.x && Math.floor(u.z) === cell.z);
+  if (tool === 'remove') return guard || c?.team === builder;
+  if (!sim.canBuildAt(builder, cell.x, cell.z) || team.gold < (BUILD[tool] || UNITS[tool]).cost) return false;
+  if (tool === 'sword') return !c && !guard;
+  if (tool === 'archer') return !guard && c?.kind !== 'mine';
+  if (tool === 'mine') return !c && !guard;
+  return !c || (c.kind !== 'mine' && c.level < 3);
+}
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const cell = !paused && game.phase === 'build' && !e.buttons ? view3d.pick(e.clientX, e.clientY) : null;
+  const inside = cell && sim.inZone(builder, cell.x, cell.z);
+  view3d.hover(game, inside ? cell : null, inside && canPlace(cell));
+});
+canvas.addEventListener('pointerleave', () => view3d.hover(game, null));
+
 const release = (e) => {
   const p = pointers.get(e.pointerId);
   pointers.delete(e.pointerId);
@@ -254,9 +311,11 @@ const release = (e) => {
   const cell = view3d.pick(e.clientX, e.clientY);
   if (!cell) return;
   const ok = tool === 'remove' ? sim.remove(game, builder, cell.x, cell.z) : sim.place(game, builder, tool, cell.x, cell.z);
+  if (ok) audio.play('place');
+  if (e.pointerType === 'mouse') view3d.hover(game, sim.inZone(builder, cell.x, cell.z) ? cell : null, sim.inZone(builder, cell.x, cell.z) && canPlace(cell));
   if (!ok && tool !== 'remove') {
     const cost = (BUILD[tool] || UNITS[tool]).cost;
-    toast(!sim.canBuildAt(builder, cell.x, cell.z) ? 'Build on your own coloured ground' : game.teams[builder].gold < cost ? 'Not enough gold' : "That can't go there");
+    deny(!sim.canBuildAt(builder, cell.x, cell.z) ? 'Build on your own coloured ground' : game.teams[builder].gold < cost ? 'Not enough gold' : "That can't go there");
   }
 };
 canvas.addEventListener('pointerup', release);
@@ -267,7 +326,13 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 window.addEventListener('keydown', (e) => {
-  if (paused || game.phase !== 'battle' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (paused || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (game.phase === 'build') {
+    const n = Number(e.key);
+    if (n >= 1 && n <= TOOLS.length) tool = TOOLS[n - 1][0];
+    return;
+  }
+  if (game.phase !== 'battle') return;
   const code = e.code;
   if (aim) {
     const keys = AIM_KEYS[aim.team];
@@ -340,6 +405,26 @@ function menu() {
   $('choices').firstChild.className = 'primary';
 }
 $('quit').addEventListener('click', menu);
+function showLevel() {
+  for (const b of document.querySelectorAll('[data-level]')) b.classList.toggle('active', b.dataset.level === level);
+}
+for (const b of document.querySelectorAll('[data-level]')) {
+  b.addEventListener('click', () => {
+    level = b.dataset.level;
+    store.set('fb-level', level);
+    showLevel();
+  });
+}
+showLevel();
+const soundLabel = () => {
+  $('sound').textContent = audio.isMuted() ? '🔇' : '🔊';
+  $('sound').setAttribute('aria-label', audio.isMuted() ? 'Sound is off' : 'Sound is on');
+};
+$('sound').addEventListener('click', () => {
+  audio.toggleMute();
+  soundLabel();
+});
+soundLabel();
 $('share').addEventListener('click', () => {
   $('qr').hidden = !$('qr').hidden;
   $('share').setAttribute('aria-expanded', String(!$('qr').hidden));
@@ -352,7 +437,9 @@ function finish() {
   $('battle').hidden = true;
   const w = game.winner;
   const title = w === null ? 'Draw' : mode === 'ai' ? (w === 0 ? 'Victory!' : 'Defeat') : `${NAMES[w]} wins!`;
-  overlay(title, w === null ? 'Time ran out.' : `${NAMES[w]} carried the treasure home.`, [
+  audio.play(mode === 'ai' && w === 1 ? 'lose' : 'win');
+  const took = `${Math.floor(game.time / 60)}:${String(Math.floor(game.time % 60)).padStart(2, '0')}`;
+  overlay(title, w === null ? 'Time ran out.' : `${NAMES[w]} carried the treasure home after ${took}.`, [
     button('Play again', '', () => newGame(mode)),
   ]);
 }
@@ -375,6 +462,8 @@ function frame(now) {
       events.push(...game.events.splice(0));
     }
     for (const e of events) {
+      audio.play(e.type);
+      if (e.type === 'sudden') toast('Sudden death! Triple gold, weaker walls');
       if (e.type === 'stolen') toast(`${NAMES[e.team]} treasure has been stolen!`);
       if (e.type === 'returned') toast(`${NAMES[e.team]} treasure is back home`);
     }
@@ -396,7 +485,14 @@ function frame(now) {
     const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     $('status').textContent = aim
       ? `${NAMES[aim.team]} cannon · ${game.teams[aim.team].balls} balls · ${Math.floor(game.teams[aim.team].gold)} gold`
-      : `${clock} · defend your treasure, steal theirs`;
+      : sim.suddenDeath(game)
+        ? `${clock} · SUDDEN DEATH`
+        : `${clock} · sudden death in ${Math.ceil(SUDDEN_DEATH - game.time)}s`;
+    // the shared screen shows the cannon, so tell the other player how they are doing
+    if (aim && mode === 'two') {
+      const o = 1 - aim.team;
+      $('status').textContent += ` · ${NAMES[o]} ${Math.floor(game.teams[o].gold)} gold (${DEPLOY_KEYS[o].slice(0, 3).map(keyName).join(' ')} send)`;
+    }
   }
 
   // while building, the other player's base stays hidden

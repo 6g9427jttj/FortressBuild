@@ -1,13 +1,14 @@
 // Everything 3D: scene, cameras and keeping meshes in step with the game state.
 import * as THREE from 'three';
-import { COLS, ROWS, ZONE, KEEP } from './config.js?v=5';
-import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=5';
-import { BALL } from './config.js?v=5';
-import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture } from './models.js?v=5';
-import { createScenery } from './scenery.js?v=5';
+import { COLS, ROWS, ZONE, KEEP, UNITS } from './config.js?v=6';
+import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=6';
+import { BALL } from './config.js?v=6';
+import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture } from './models.js?v=6';
+import { createScenery } from './scenery.js?v=6';
 
 export function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const touch = window.matchMedia('(pointer: coarse)').matches;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   const scene = new THREE.Scene();
   renderer.shadowMap.enabled = true;
@@ -18,7 +19,7 @@ export function createRenderer(canvas) {
   sun.position.set(COLS / 2 - 10, 22, ROWS / 2 + 14);
   sun.target.position.set(COLS / 2, 0, ROWS / 2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(touch ? 1024 : 2048); // lighter on phones
   Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 18, bottom: -18, near: 1, far: 70 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
@@ -157,6 +158,49 @@ export function createRenderer(canvas) {
     a.body.position.y = walking ? Math.abs(Math.sin(a.phase)) * 0.03 : 0;
   }
 
+  // health bars, shown once a soldier is hurt
+  const barBack = new THREE.SpriteMaterial({ color: 0x1b1d22, depthTest: false });
+  const barFill = [0x6ee06e, 0xffc83d, 0xff5a4a].map((color) => new THREE.SpriteMaterial({ color, depthTest: false }));
+  function healthBar(m, u) {
+    let bar = m.userData.bar;
+    const left = Math.max(0.02, u.hp / UNITS[u.kind].hp);
+    if (!bar) {
+      if (left >= 1) return;
+      bar = m.userData.bar = [new THREE.Sprite(barBack), new THREE.Sprite(barFill[0])];
+      bar.forEach((s, i) => {
+        s.position.y = 1.35;
+        s.renderOrder = 2 + i;
+        m.add(s);
+      });
+      bar[0].scale.set(0.56, 0.1, 1);
+    }
+    bar[1].material = barFill[left > 0.6 ? 0 : left > 0.3 ? 1 : 2];
+    bar[1].scale.set(0.52 * left, 0.065, 1);
+    bar[1].center.set(0.5 / left, 0.5); // shrink towards the left
+  }
+
+  // spinning marker above whoever carries a treasure
+  const markers = [0, 1].map((t) => {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial({ color: TEAM[t] }));
+    m.visible = false;
+    scene.add(m);
+    return m;
+  });
+
+  // square showing where a block would go
+  const cursor = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.96), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }));
+  cursor.rotation.x = -Math.PI / 2;
+  cursor.visible = false;
+  scene.add(cursor);
+  function hover(g, cell, ok) {
+    cursor.visible = !!cell && cell.x >= 0 && cell.z >= 0 && cell.x < COLS && cell.z < ROWS;
+    if (!cursor.visible) return;
+    const c = g.grid[idx(cell.x, cell.z)];
+    cursor.position.set(cell.x + 0.5, (c ? c.level : 0) + 0.04, cell.z + 0.5);
+    cursor.material.color.set(ok ? 0x7dff7d : 0xff4d4d);
+  }
+  let shake = 0;
+
   const arrowGeo = new THREE.BoxGeometry(0.05, 0.05, 0.45);
   const ballGeo = new THREE.SphereGeometry(0.25, 12, 8);
   const arrowMat = mat(0x3a2a18);
@@ -165,18 +209,33 @@ export function createRenderer(canvas) {
   const particles = [];
   const bit = new THREE.BoxGeometry(0.14, 0.14, 0.14);
 
-  function burst(e) {
-    const color = e.type === 'boom' ? 0xff8a2a : e.type === 'break' ? 0x9b7a52 : 0xffffff;
-    const count = e.type === 'boom' ? 30 : e.type === 'break' ? 14 : 3;
-    const m = new THREE.MeshBasicMaterial({ color });
+  const bursts = new Map();
+  const burstMat = (color) => {
+    if (!bursts.has(color)) bursts.set(color, new THREE.MeshBasicMaterial({ color }));
+    return bursts.get(color);
+  };
+  function spray(e, color, count, speed, size, gravity, life) {
     for (let i = 0; i < count; i++) {
-      const p = new THREE.Mesh(bit, m);
+      const p = new THREE.Mesh(bit, burstMat(color));
       p.position.set(e.x, e.y, e.z);
-      const s = e.type === 'boom' ? 6 : 2.5;
-      p.userData = { v: new THREE.Vector3((Math.random() - 0.5) * s, Math.random() * s, (Math.random() - 0.5) * s), life: 0.5 + Math.random() * 0.4 };
+      p.scale.setScalar(size * (0.6 + Math.random() * 0.8));
+      p.userData = {
+        v: new THREE.Vector3((Math.random() - 0.5) * speed, Math.random() * speed, (Math.random() - 0.5) * speed),
+        gravity,
+        life: life * (0.6 + Math.random() * 0.6),
+      };
       scene.add(p);
       particles.push(p);
     }
+  }
+  function burst(e) {
+    if (e.type === 'boom') {
+      spray(e, 0xff8a2a, 22, 6, 1.3, 9, 0.7);
+      spray(e, 0xffd54a, 10, 4, 1, 9, 0.5);
+      spray(e, 0x77716a, 14, 1.6, 2.6, -0.6, 1.3); // smoke rises
+      shake = 0.35;
+    } else if (e.type === 'break') spray(e, 0x9b7a52, 16, 3, 1.2, 9, 0.8);
+    else spray(e, 0xffffff, 3, 2.5, 0.6, 9, 0.5);
   }
 
   // aiming preview
@@ -200,9 +259,9 @@ export function createRenderer(canvas) {
       orbit.target.set(which === 0 ? ZONE / 2 : COLS - ZONE / 2, 0, ROWS / 2);
       orbit.yaw = which === 0 ? -Math.PI / 2 : Math.PI / 2;
       orbit.pitch = 1.0;
-      orbit.distance = narrow ? 30 : 17;
+      orbit.distance = narrow ? 30 : 21;
       // keep the base above the build panel on tall screens
-      if (narrow) orbit.target.x += which === 0 ? -6 : 6;
+      orbit.target.x += (which === 0 ? -1 : 1) * (narrow ? 6 : 4.5);
     }
   }
   const rotate = (dx, dy) => {
@@ -260,6 +319,7 @@ export function createRenderer(canvas) {
       if (!m) unitMeshes.set(u.id, (m = makeUnit(u)));
       seen.add(u.id);
       animate(m, u, dt);
+      healthBar(m, u);
     }
     for (const [id, m] of unitMeshes) {
       if (!seen.has(id)) {
@@ -304,10 +364,18 @@ export function createRenderer(canvas) {
       }
     }
 
+    markers.forEach((mark, t) => {
+      const tr = g.teams[t].treasure;
+      mark.visible = tr.carrier !== null || tr.dropped > 0;
+      mark.position.set(tr.x, 2.2 + Math.sin(time) * 0.15, tr.z);
+      mark.rotation.y = time * 0.5;
+    });
+    if (g.phase !== 'build') cursor.visible = false;
+
     for (const e of g.events) if (e.type === 'boom' || e.type === 'break' || e.type === 'hit') burst(e);
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
-      p.userData.v.y -= 9 * dt;
+      p.userData.v.y -= p.userData.gravity * dt;
       p.position.addScaledVector(p.userData.v, dt);
       p.userData.life -= dt;
       if (p.userData.life <= 0) {
@@ -345,9 +413,14 @@ export function createRenderer(canvas) {
       );
       camera.lookAt(orbit.target);
     }
+    if (shake > 0) {
+      shake = Math.max(0, shake - dt);
+      camera.position.x += (Math.random() - 0.5) * shake * 0.5;
+      camera.position.y += (Math.random() - 0.5) * shake * 0.5;
+    }
     renderer.render(scene, camera);
     keeps.forEach((k) => (k.group.visible = true));
   }
 
-  return { draw, view, rotate, zoom, pan, pick, reset };
+  return { draw, view, rotate, zoom, pan, pick, reset, hover };
 }

@@ -1,6 +1,6 @@
 // Computer opponent. It plays by the same rules and the same gold as a human.
-import { KEEP, UNITS, BALL, COLS } from './config.js?v=5';
-import { place, stock, deploy, fire, cannonMuzzle, idx } from './sim.js?v=5';
+import { KEEP, UNITS, BALL, COLS } from './config.js?v=6';
+import { place, stock, deploy, fire, cannonMuzzle, idx } from './sim.js?v=6';
 
 export function aiBuild(g, t, random = Math.random) {
   const k = KEEP[t];
@@ -27,26 +27,33 @@ export function aiBuild(g, t, random = Math.random) {
   stock(g, t, 'archer', 1);
 }
 
-export function createAI(t, random = Math.random) {
-  let wave = 14;
-  let shot = 35;
+export const LEVELS = {
+  easy: { first: 22, wave: 17, size: 3, shot: 45, spread: 3.5, bonus: 0 },
+  normal: { first: 14, wave: 11, size: 4, shot: 20, spread: 2, bonus: 0 },
+  hard: { first: 10, wave: 9, size: 5, shot: 14, spread: 1, bonus: 150 },
+};
+
+export function createAI(t, random = Math.random, level = 'normal') {
+  const skill = LEVELS[level] || LEVELS.normal;
+  let wave = skill.first;
+  let shot = skill.shot + 15;
   return function update(g, dt) {
     if (g.phase !== 'battle') return;
     const team = g.teams[t];
     wave -= dt;
     shot -= dt;
     if (wave <= 0) {
-      wave = 11 + random() * 5;
+      wave = skill.wave + random() * 5;
       const order = ['breaker', 'sword', 'sword', 'archer', 'sword'];
       let sent = 0;
       for (const kind of order) {
-        if (sent < 4 && (team.reserve[kind] > 0 || team.gold >= UNITS[kind].cost) && deploy(g, t, kind)) sent++;
+        if (sent < skill.size && (team.reserve[kind] > 0 || team.gold >= UNITS[kind].cost) && deploy(g, t, kind)) sent++;
       }
     }
     if (shot <= 0 && (team.balls > 0 || team.gold > BALL.cost * 2)) {
-      shot = 20 + random() * 15;
+      shot = skill.shot + random() * 15;
       const target = pickTarget(g, 1 - t, random);
-      const aim = aimAt(t, target.x + (random() - 0.5) * 2, target.z + (random() - 0.5) * 2);
+      const aim = aimAt(t, target.x + (random() - 0.5) * skill.spread, target.z + (random() - 0.5) * skill.spread);
       fire(g, t, aim.yaw, aim.pitch);
     }
   };

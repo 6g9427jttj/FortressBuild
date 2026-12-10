@@ -25,3 +25,4 @@ export const BALL = { cost: 90, damage: 340, unitDamage: 140, radius: 1.6, speed
 // Home building (3x3) per team. Team 0 is on the left, team 1 on the right.
 export const KEEP = [ { x: 1, z: 5 }, { x: COLS - 4, z: 5 } ];
 export const TIME_LIMIT = 480;      // seconds, then the match is a draw
+export const SUDDEN_DEATH = 300;    // then income triples and walls fall twice as fast

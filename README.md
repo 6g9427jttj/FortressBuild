@@ -12,7 +12,7 @@ hire an army, and have a swordsman carry the enemy treasure back to your keep.
 
 ## HTML5 features
 
-Canvas with WebGL (via Three.js, included in `vendor/`), Pointer Events for touch and mouse, ES modules.
+Canvas with WebGL (via Three.js, included in `vendor/`), Web Audio (all sounds are generated in code), Web Storage (saved fortress and settings), Pointer Events for touch and mouse, ES modules.
 
 ## Controls for a shared keyboard
 
@@ -31,11 +31,13 @@ When publishing changes, raise the `?v=` number in `index.html` and the imports 
 | `js/config.js` | All prices and balancing numbers |
 | `js/sim.js` | Game rules, with no graphics |
 | `js/ai.js` | Computer opponent |
-| `js/render.js` | 3D scene and cameras |
+| `js/render.js` | 3D scene, cameras and effects |
+| `js/models.js`, `js/scenery.js` | 3D models and landscape |
+| `js/audio.js` | Sound effects |
 | `js/main.js` | Screens, input, game loop |
 
 `npm test` runs the game-rule tests.
 
 ## Not built yet
 
-Online multiplayer, sound, saving.
+Online multiplayer.
