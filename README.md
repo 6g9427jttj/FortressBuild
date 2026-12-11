@@ -7,7 +7,7 @@ hire an army, and have a swordsman carry the enemy treasure back to your keep.
 
 ## Play
 
-- Locally: `npm start`, then open http://localhost:8000 (opening `index.html` as a file does not work).
+- Locally: `python3 -m http.server 8000 --bind 127.0.0.1`, then open http://localhost:8000 (opening `index.html` as a file does not work).
 - Online: enable GitHub Pages (Settings → Pages → Deploy from a branch → `main`, `/root`).
 
 ## HTML5 features
@@ -25,8 +25,7 @@ browsers connect directly with WebRTC, so each player can see the other's IP add
 play with people you know. Opening the menu or switching to another app pauses the match
 for both. A lost connection ends the match; there is no rejoining.
 
-The free [PeerJS](https://peerjs.com/) server introduces the browsers. To use your own,
-see [docs/self-hosting.md](docs/self-hosting.md).
+The free [PeerJS](https://peerjs.com/) server introduces the browsers.
 
 ## Controls for a shared keyboard
 
@@ -53,7 +52,10 @@ When publishing changes, raise the `?v=` number in `index.html` and the imports 
 | `js/protocol.js` | Messages between the two browsers |
 | `js/main.js` | Screens, input, game loop |
 
-`npm test` runs the game-rule and protocol tests.
+Tests: `node tests/sim.test.js && node tests/protocol.test.js` (Node 22 or newer, nothing to install).
+
+Third-party code is copied into `vendor/` (Three.js 180, PeerJS 1.5.5, qrcode-generator 2.0.4), so
+there is no package manager and nothing is downloaded when the game runs.
 
 ## Not built yet
 

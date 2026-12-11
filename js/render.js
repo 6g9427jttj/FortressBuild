@@ -1,5 +1,5 @@
 // Everything 3D: scene, cameras and keeping meshes in step with the game state.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { COLS, ROWS, ZONE, KEEP, UNITS } from './config.js?v=7';
 import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=7';
 import { BALL } from './config.js?v=7';

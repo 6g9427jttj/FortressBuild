@@ -1,5 +1,5 @@
 // Low-poly models and textures, all generated in code (no asset files).
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 
 export const TEAM = [0x2f6fe0, 0xd8463a];
 
