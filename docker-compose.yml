@@ -1,0 +1,35 @@
+# docker compose up -d --build   ->   http://localhost:8080
+
+services:
+  web:
+    build: .
+    image: fortressbuild
+    ports:
+      - "${FORTRESS_PORT:-8080}:8080"
+    depends_on:
+      - peer
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 100
+    mem_limit: 128m
+
+  # Introduces the two browsers to each other. No game data passes through it.
+  # It has no published port: it can only be reached through "web".
+  peer:
+    image: peerjs/peerjs-server:latest   # for a fixed version, use a digest (image@sha256:...)
+    command: ["--port", "9000", "--path", "/", "--proxied", "true", "--concurrent_limit", "200"]
+    user: "65534:65534"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 100
+    mem_limit: 128m

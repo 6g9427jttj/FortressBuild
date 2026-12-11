@@ -9,6 +9,7 @@ hire an army, and have a swordsman carry the enemy treasure back to your keep.
 
 - Locally: `python3 -m http.server 8000 --bind 127.0.0.1`, then open http://localhost:8000 (opening `index.html` as a file does not work).
 - Online: enable GitHub Pages (Settings → Pages → Deploy from a branch → `main`, `/root`).
+- Your own server: see [Self-hosting with Docker](#self-hosting-with-docker).
 
 ## HTML5 features
 
@@ -26,6 +27,33 @@ play with people you know. Opening the menu or switching to another app pauses t
 for both. A lost connection ends the match; there is no rejoining.
 
 The free [PeerJS](https://peerjs.com/) server introduces the browsers.
+
+## Self-hosting with Docker
+
+```sh
+docker compose up -d --build
+```
+
+Then open `http://<your-computer>:8080` on every device (not `localhost` on the host, or the QR
+code points your friend at their own device). Change the port with `FORTRESS_PORT=9000 docker compose up -d`.
+Stop it with `docker compose down`.
+
+It starts two containers: `web` (the game, on port 8080) and `peer` (the PeerJS server that
+introduces the two browsers). Only `web` is reachable from outside; it passes `/peerjs` on to `peer`,
+so everything is one address and one port. Both containers run without root rights, with a
+read-only filesystem and no extra capabilities, and `web` sends a strict Content-Security-Policy.
+Game data still goes directly between the two browsers.
+
+On the internet, put an HTTPS proxy in front of port 8080 (for example
+`caddy reverse-proxy --from game.example.com --to 127.0.0.1:8080`). Browsers refuse a
+plain `ws://` connection from an `https://` page, and the game picks `wss://` by itself when
+the page is opened over HTTPS. Use `127.0.0.1:8080:8080` as the port in `docker-compose.yml` so only
+the proxy can reach it.
+
+Not included: a TURN relay. Two players on strict networks may need one; without it the game uses
+the PeerJS defaults (Google STUN, PeerJS relays). To update, run `docker compose pull && docker compose up -d --build`.
+
+*This setup has not been built or run yet, so expect to fix small things on the first try.*
 
 ## Controls for a shared keyboard
 
