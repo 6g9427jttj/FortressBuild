@@ -1,10 +1,10 @@
 // Everything 3D: scene, cameras and keeping meshes in step with the game state.
 import * as THREE from 'three';
-import { COLS, ROWS, ZONE, KEEP, UNITS } from './config.js?v=6';
-import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=6';
-import { BALL } from './config.js?v=6';
-import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture } from './models.js?v=6';
-import { createScenery } from './scenery.js?v=6';
+import { COLS, ROWS, ZONE, KEEP, UNITS } from './config.js?v=7';
+import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=7';
+import { BALL } from './config.js?v=7';
+import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture } from './models.js?v=7';
+import { createScenery } from './scenery.js?v=7';
 
 export function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -248,11 +248,12 @@ export function createRenderer(canvas) {
 
   // orbit camera
   const orbit = { target: new THREE.Vector3(), yaw: 0, pitch: 0.85, distance: 20 };
-  function view(which) {
+  // from: the team looking, so a phone shows your own base at the bottom
+  function view(which, from = 0) {
     const narrow = camera.aspect < 1;
     if (which === 'field') {
       orbit.target.set(COLS / 2, 0, ROWS / 2);
-      orbit.yaw = narrow ? -Math.PI / 2 : 0;
+      orbit.yaw = narrow ? (from === 1 ? Math.PI / 2 : -Math.PI / 2) : 0;
       orbit.pitch = 0.9;
       orbit.distance = narrow ? 42 : 27;
     } else {
@@ -328,21 +329,21 @@ export function createRenderer(canvas) {
       }
     }
 
-    const live = new Set(g.projectiles);
+    const live = new Set(g.projectiles.map((p) => p.id));
     for (const p of g.projectiles) {
-      let m = shots.get(p);
+      let m = shots.get(p.id);
       if (!m) {
         m = new THREE.Mesh(p.type === 'ball' ? ballGeo : arrowGeo, p.type === 'ball' ? ballMat : arrowMat);
-        shots.set(p, m);
+        shots.set(p.id, m);
         scene.add(m);
       }
       m.position.set(p.x, p.y, p.z);
       if (p.dir) m.lookAt(p.x + p.dir.x, p.y + p.dir.y, p.z + p.dir.z);
     }
-    for (const [p, m] of shots) {
-      if (!live.has(p)) {
+    for (const [id, m] of shots) {
+      if (!live.has(id)) {
         scene.remove(m);
-        shots.delete(p);
+        shots.delete(id);
       }
     }
 

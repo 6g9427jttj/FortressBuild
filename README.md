@@ -12,7 +12,21 @@ hire an army, and have a swordsman carry the enemy treasure back to your keep.
 
 ## HTML5 features
 
-Canvas with WebGL (via Three.js, included in `vendor/`), Web Audio (all sounds are generated in code), Web Storage (saved fortress and settings), Pointer Events for touch and mouse, ES modules.
+Canvas with WebGL (via Three.js, included in `vendor/`), WebRTC data channels (online play, via PeerJS, included in `vendor/`), Web Audio (all sounds are generated in code), Web Storage (saved fortress and settings), Pointer Events for touch and mouse, ES modules.
+
+## Play online
+
+1. Press **Play online → Create game**.
+2. Your friend scans the QR code, opens the link, or presses **Join with a code**.
+3. Both build at the same time. The battle starts when both press **Ready**.
+
+The creator plays Blue and their browser runs the match; the friend plays Red. The two
+browsers connect directly with WebRTC, so each player can see the other's IP address:
+play with people you know. Opening the menu or switching to another app pauses the match
+for both. A lost connection ends the match; there is no rejoining.
+
+The free [PeerJS](https://peerjs.com/) server introduces the browsers. To use your own,
+see [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Controls for a shared keyboard
 
@@ -34,10 +48,13 @@ When publishing changes, raise the `?v=` number in `index.html` and the imports 
 | `js/render.js` | 3D scene, cameras and effects |
 | `js/models.js`, `js/scenery.js` | 3D models and landscape |
 | `js/audio.js` | Sound effects |
+| `js/online.js` | Online lobby and match |
+| `js/net.js`, `js/net-config.js` | WebRTC connection and server settings |
+| `js/protocol.js` | Messages between the two browsers |
 | `js/main.js` | Screens, input, game loop |
 
-`npm test` runs the game-rule tests.
+`npm test` runs the game-rule and protocol tests.
 
 ## Not built yet
 
-Online multiplayer.
+Rejoining a dropped online match.

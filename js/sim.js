@@ -1,5 +1,5 @@
 // Pure game rules: no DOM, no 3D, so it can be tested in Node.
-import { COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, SUDDEN_DEATH, BUILD, UNITS, BALL, KEEP } from './config.js?v=6';
+import { COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, SUDDEN_DEATH, BUILD, UNITS, BALL, KEEP } from './config.js?v=7';
 
 export const idx = (x, z) => z * COLS + x;
 
@@ -17,6 +17,7 @@ export function createGame() {
     projectiles: [],
     events: [],
     nextId: 1,
+    nextShot: 1,
     phase: 'build',
     winner: null,
     time: 0,
@@ -141,12 +142,13 @@ export function exportSide(g, t) {
 export function importSide(g, t, data) {
   clearSide(g, t);
   const list = (v) => (Array.isArray(v) ? v.slice(0, 200) : []);
+  const rows = (v) => list(v).filter(Array.isArray);
   const own = (table, key) => typeof key === 'string' && Object.hasOwn(table, key);
-  for (const [x, z, layers] of list(data?.blocks)) {
+  for (const [x, z, layers] of rows(data?.blocks)) {
     if (!Number.isInteger(x) || !Number.isInteger(z)) continue;
     for (const kind of list(layers)) if (own(BUILD, kind)) place(g, t, kind, mirror(t, x), z);
   }
-  for (const [x, z, kind] of list(data?.guards)) {
+  for (const [x, z, kind] of rows(data?.guards)) {
     if (Number.isInteger(x) && Number.isInteger(z) && own(UNITS, kind)) place(g, t, kind, mirror(t, x), z);
   }
   for (const kind of Object.keys(UNITS)) {
@@ -229,7 +231,7 @@ export function fire(g, t, yaw, pitch) {
   else if (team.gold >= BALL.cost) team.gold -= BALL.cost;
   else return false;
   team.reload = BALL.reload;
-  g.projectiles.push({ type: 'ball', team: t, ...cannonMuzzle(t), ...ballVelocity(yaw, pitch) });
+  g.projectiles.push({ id: g.nextShot++, type: 'ball', team: t, ...cannonMuzzle(t), ...ballVelocity(yaw, pitch) });
   g.events.push({ type: 'fire', team: t });
   return true;
 }
@@ -351,7 +353,7 @@ function attack(g, u, target) {
   u.face = Math.atan2(target.x - u.x, target.z - u.z);
   if (u.kind === 'archer') {
     g.events.push({ type: 'arrow' });
-    g.projectiles.push({ type: 'arrow', team: u.team, x: u.x, y: u.y + 0.8, z: u.z, target: target.id, damage: def.damage });
+    g.projectiles.push({ id: g.nextShot++, type: 'arrow', team: u.team, x: u.x, y: u.y + 0.8, z: u.z, target: target.id, damage: def.damage });
   } else {
     target.hp -= def.damage;
     g.events.push({ type: 'hit', x: target.x, y: target.y + 0.5, z: target.z });

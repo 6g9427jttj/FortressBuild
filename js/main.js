@@ -1,9 +1,11 @@
 // Screens, input and the game loop.
-import * as sim from './sim.js?v=6';
-import { createAI, aiBuild, LEVELS } from './ai.js?v=6';
-import * as audio from './audio.js?v=6';
-import { createRenderer } from './render.js?v=6';
-import { BUILD, UNITS, BALL, TIME_LIMIT, SUDDEN_DEATH } from './config.js?v=6';
+import * as sim from './sim.js?v=7';
+import { createAI, aiBuild, LEVELS } from './ai.js?v=7';
+import { createOnline } from './online.js?v=7';
+import { readCode } from './protocol.js?v=7';
+import * as audio from './audio.js?v=7';
+import { createRenderer } from './render.js?v=7';
+import { BUILD, UNITS, BALL, TIME_LIMIT, SUDDEN_DEATH } from './config.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const NAMES = ['Blue', 'Red'];
@@ -18,7 +20,7 @@ try {
 }
 
 let game = sim.createGame();
-let mode = null; // 'ai' or 'two'
+let mode = null; // 'ai', 'two' (one device) or 'online'
 let builder = 0;
 let tool = 'wood';
 let ai = null;
@@ -38,6 +40,9 @@ let level = ['easy', 'normal', 'hard'].includes(store.get('fb-level')) ? store.g
 window.addEventListener('pointerdown', audio.unlock, true);
 window.addEventListener('keydown', audio.unlock, true);
 view3d.view('field');
+// the start screen, so that we can return to it
+const homeText = [...$('text').childNodes];
+const homeChoices = [...$('choices').children];
 
 // ---------- helpers ----------
 
@@ -56,7 +61,7 @@ function button(label, sub, onClick) {
   return b;
 }
 
-function overlay(title, text, choices) {
+function overlay(title, text, choices, extra = []) {
   $('levels').hidden = true;
   paused = true;
   held.clear();
@@ -64,6 +69,7 @@ function overlay(title, text, choices) {
   $('title').textContent = title;
   $('text').textContent = text;
   $('choices').replaceChildren(...choices);
+  $('extra').replaceChildren(...extra);
   $('overlay').hidden = false;
 }
 
@@ -142,6 +148,10 @@ function startBuild(t) {
 
 $('ready').addEventListener('click', () => {
   store.set('fb-fortress', sim.exportSide(game, builder));
+  if (mode === 'online') {
+    $('build').hidden = true;
+    return online.ready();
+  }
   if (mode === 'two' && builder === 0) {
     $('build').hidden = true;
     builder = 1;
@@ -158,14 +168,22 @@ $('ready').addEventListener('click', () => {
   overlay('Battle!', 'Send soldiers to break in. A swordsman must carry the enemy treasure home to win.', [
     button('Fight', '', () => {
       sim.startBattle(game);
-      view3d.view('field');
-      makeBattleBar();
-      closeOverlay();
+      enterBattle();
     }),
   ]);
 });
 
 // ---------- battle ----------
+
+// The player on this screen: only the shared-device mode has two.
+const me = () => (mode === 'online' ? online.team : 0);
+
+function enterBattle() {
+  $('build').hidden = true;
+  makeBattleBar();
+  view3d.view('field', me());
+  closeOverlay();
+}
 
 // Keyboard: one row of four keys per player (sword, archer, breaker, cannon).
 const DEPLOY_KEYS = [
@@ -182,14 +200,25 @@ const keyName = (code) => code.replace('Key', '');
 const hasKeyboard = window.matchMedia('(any-pointer: fine)').matches;
 const held = new Set();
 
+// Online each player has their own keyboard, so both use the first set of keys.
+const keysFor = (t) => (mode === 'online' ? 0 : t);
+
 function send(t, kind) {
+  if (mode === 'online') {
+    if (online.frozen) return;
+    if (online.isGuest) {
+      const { gold, reserve } = game.teams[t];
+      if (!reserve[kind] && gold < UNITS[kind].cost) return deny('Not enough gold');
+      return online.command({ type: 'deploy', kind });
+    }
+  }
   if (!sim.deploy(game, t, kind)) deny(`${NAMES[t]}: not enough gold, or army is full`);
 }
 
 let battleButtons = [];
 function makeBattleBar() {
   battleButtons = [];
-  const rows = (mode === 'two' ? [0, 1] : [0]).map((t) => {
+  const rows = (mode === 'two' ? [0, 1] : [me()]).map((t) => {
     const row = document.createElement('div');
     row.className = `row team${t}`;
     const title = document.createElement('b');
@@ -214,7 +243,7 @@ function refreshBattleBar() {
     const ball = kind === 'ball';
     const have = ball ? team.balls : team.reserve[kind];
     const cost = ball ? BALL.cost : UNITS[kind].cost;
-    const key = hasKeyboard ? `<kbd>${keyName(DEPLOY_KEYS[t][ball ? 3 : KINDS.indexOf(kind)])}</kbd>` : '';
+    const key = hasKeyboard ? `<kbd>${keyName(DEPLOY_KEYS[keysFor(t)][ball ? 3 : KINDS.indexOf(kind)])}</kbd>` : '';
     const label = (ball ? 'Cannon' : `Send ${UNITS[kind].name.toLowerCase()}`) + key;
     const html = `${label}<small>${have ? `${have} ready` : `${cost} g`}</small>`;
     if (b.innerHTML !== html) b.innerHTML = html;
@@ -229,7 +258,7 @@ function refreshBattleBar() {
 function enterCannon(t) {
   aim = { team: t, yaw: t === 0 ? 0 : Math.PI, pitch: 0.35 };
   $('cannon').hidden = false;
-  $('aimhint').textContent = hasKeyboard ? `Drag or: ${AIM_KEYS[t].hint}` : 'Drag to aim';
+  $('aimhint').textContent = hasKeyboard ? `Drag or: ${AIM_KEYS[keysFor(t)].hint}` : 'Drag to aim';
   $('battle').hidden = true;
   $('top').hidden = false;
 }
@@ -248,6 +277,16 @@ function turnCannon(dyaw, dpitch) {
 
 function shoot() {
   if (!aim) return;
+  if (mode === 'online') {
+    if (online.frozen) return;
+    if (online.isGuest) {
+      const team = game.teams[aim.team];
+      if (team.reload > 0) return deny('Reloading…');
+      if (!team.balls && team.gold < BALL.cost) return deny('No cannonball and not enough gold');
+      team.reload = BALL.reload; // until the host answers
+      return online.command({ type: 'fire', yaw: aim.yaw, pitch: aim.pitch });
+    }
+  }
   if (!sim.fire(game, aim.team, aim.yaw, aim.pitch)) deny(game.teams[aim.team].reload > 0 ? 'Reloading…' : 'No cannonball and not enough gold');
 }
 
@@ -335,7 +374,7 @@ window.addEventListener('keydown', (e) => {
   if (game.phase !== 'battle') return;
   const code = e.code;
   if (aim) {
-    const keys = AIM_KEYS[aim.team];
+    const keys = AIM_KEYS[keysFor(aim.team)];
     const arrow = code.startsWith('Arrow');
     if (arrow || [keys.left, keys.right, keys.up, keys.down].includes(code)) {
       held.add(code);
@@ -350,9 +389,9 @@ window.addEventListener('keydown', (e) => {
       return e.preventDefault();
     }
   }
-  const players = mode === 'two' ? [0, 1] : [0];
+  const players = mode === 'two' ? [0, 1] : [me()];
   for (const t of players) {
-    const i = DEPLOY_KEYS[t].indexOf(code);
+    const i = DEPLOY_KEYS[keysFor(t)].indexOf(code);
     if (i < 0 || (aim && aim.team === t)) continue;
     e.preventDefault();
     if (e.repeat) return;
@@ -366,7 +405,7 @@ window.addEventListener('blur', () => held.clear());
 
 function aimWithKeys(dt) {
   if (!aim) return held.clear();
-  const k = AIM_KEYS[aim.team];
+  const k = AIM_KEYS[keysFor(aim.team)];
   const axis = (minus, plus) =>
     (held.has(k[plus]) || held.has(`Arrow${plus[0].toUpperCase()}${plus.slice(1)}`) ? 1 : 0) -
     (held.has(k[minus]) || held.has(`Arrow${minus[0].toUpperCase()}${minus.slice(1)}`) ? 1 : 0);
@@ -378,29 +417,60 @@ for (const b of document.querySelectorAll('[data-view]')) {
     if (aim) leaveCannon();
     const v = b.dataset.view;
     if (game.phase === 'build' && v !== 'field' && Number(v) !== builder) return toast('The enemy base is secret until the battle');
-    view3d.view(v === 'field' ? v : Number(v));
+    view3d.view(v === 'field' ? v : Number(v), me());
   });
 }
 
 // ---------- match flow ----------
 
-function newGame(chosen) {
-  mode = chosen;
+// Clear away the previous match.
+function reset() {
+  mode = null;
   game = sim.createGame();
   ai = null;
   view3d.reset();
-  $('top').hidden = false;
-  $('battle').hidden = true;
   leaveCannon();
-  startBuild(0);
+  $('build').hidden = true;
+  $('battle').hidden = true;
 }
+
+function newGame(chosen, team = 0) {
+  reset();
+  mode = chosen;
+  $('top').hidden = false;
+  startBuild(team);
+}
+
+function home() {
+  reset();
+  view3d.view('field');
+  $('top').hidden = true;
+  overlay('FortressBuild', '', homeChoices);
+  $('text').replaceChildren(...homeText);
+  $('levels').hidden = false;
+}
+
+const online = createOnline({
+  game: () => game,
+  overlay,
+  closeOverlay,
+  button,
+  toast,
+  home,
+  reset,
+  enterBattle,
+  startRound: (team) => newGame('online', team),
+  resetView: () => view3d.reset(),
+});
 
 // The in-game menu pauses the match; Continue returns to exactly where it was.
 function menu() {
+  if (mode === 'online') return online.menu();
   overlay('Paused', 'Continue your match, or start a new one.', [
     button('Continue', '', closeOverlay),
     button('New game vs computer', '', () => newGame('ai')),
     button('New 2 player game', '', () => newGame('two')),
+    button('Play online', '', () => online.lobby(menu)),
   ]);
   $('choices').firstChild.className = 'primary';
 }
@@ -430,18 +500,24 @@ $('share').addEventListener('click', () => {
   $('share').setAttribute('aria-expanded', String(!$('qr').hidden));
   if (!$('qr').hidden) $('qr').scrollIntoView({ block: 'nearest' });
 });
+$('online').addEventListener('click', () => online.lobby(home));
 for (const b of document.querySelectorAll('#choices [data-mode]')) b.addEventListener('click', () => newGame(b.dataset.mode));
 
 function finish() {
   leaveCannon();
   $('battle').hidden = true;
   const w = game.winner;
-  const title = w === null ? 'Draw' : mode === 'ai' ? (w === 0 ? 'Victory!' : 'Defeat') : `${NAMES[w]} wins!`;
-  audio.play(mode === 'ai' && w === 1 ? 'lose' : 'win');
+  const mine = mode === 'two' ? null : me(); // null: both players watch this screen
+  const title = w === null ? 'Draw' : mine !== null ? (w === mine ? 'Victory!' : 'Defeat') : `${NAMES[w]} wins!`;
+  audio.play(mine !== null && w !== mine ? 'lose' : 'win');
   const took = `${Math.floor(game.time / 60)}:${String(Math.floor(game.time % 60)).padStart(2, '0')}`;
-  overlay(title, w === null ? 'Time ran out.' : `${NAMES[w]} carried the treasure home after ${took}.`, [
-    button('Play again', '', () => newGame(mode)),
-  ]);
+  overlay(
+    title,
+    w === null ? 'Time ran out.' : `${NAMES[w]} carried the treasure home after ${took}.`,
+    mode === 'online'
+      ? [button('Rematch', '', () => online.rematch()), button('Leave match', '', () => online.leave())]
+      : [button('Play again', '', () => newGame(mode))],
+  );
 }
 
 // ---------- loop ----------
@@ -450,23 +526,47 @@ let last = performance.now();
 let acc = 0;
 const STEP = 1 / 30;
 
+function announce(events) {
+  for (const e of events) {
+    audio.play(e.type);
+    if (e.type === 'sudden') toast('Sudden death! Triple gold, weaker walls');
+    if (e.type === 'stolen') toast(`${NAMES[e.team]} treasure has been stolen!`);
+    if (e.type === 'returned') toast(`${NAMES[e.team]} treasure is back home`);
+  }
+}
+
+function battleStatus() {
+  if (mode === 'online' && online.quiet) return 'Waiting for your friend…';
+  if (mode === 'online' && online.countdown > 0) return `You are ${NAMES[me()]} · battle starts in ${Math.ceil(online.countdown)}`;
+  if (aim) return `${NAMES[aim.team]} cannon · ${game.teams[aim.team].balls} balls · ${Math.floor(game.teams[aim.team].gold)} gold`;
+  const left = Math.max(0, Math.ceil(TIME_LIMIT - game.time));
+  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  return sim.suddenDeath(game) ? `${clock} · SUDDEN DEATH` : `${clock} · sudden death in ${Math.ceil(SUDDEN_DEATH - game.time)}s`;
+}
+
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   aimWithKeys(dt);
-  const events = [];
-  if (!paused && game.phase === 'battle') {
-    for (acc += dt; acc >= STEP; acc -= STEP) {
-      ai?.(game, STEP);
-      sim.step(game, STEP);
-      events.push(...game.events.splice(0));
+  if (mode === 'online') online.tick(dt);
+  let events = [];
+  if (mode === 'online' && online.isGuest) {
+    // the host runs the rules; we only show what it sends
+    events = online.guestStep(dt);
+    announce(events);
+    if (game.phase !== 'build') refreshBattleBar();
+    if (online.justEnded()) finish();
+  } else if (!paused && game.phase === 'battle') {
+    if (!(mode === 'online' && online.frozen)) {
+      for (acc += dt; acc >= STEP; acc -= STEP) {
+        ai?.(game, STEP);
+        sim.step(game, STEP);
+        events.push(...game.events.splice(0));
+      }
     }
-    for (const e of events) {
-      audio.play(e.type);
-      if (e.type === 'sudden') toast('Sudden death! Triple gold, weaker walls');
-      if (e.type === 'stolen') toast(`${NAMES[e.team]} treasure has been stolen!`);
-      if (e.type === 'returned') toast(`${NAMES[e.team]} treasure is back home`);
-    }
+    events.push(...game.events.splice(0)); // soldiers sent and shots fired between steps
+    announce(events);
+    if (mode === 'online') online.share(events, dt);
     refreshBattleBar();
     if (game.phase === 'over') finish();
   }
@@ -474,20 +574,16 @@ function frame(now) {
 
   const team = game.teams[builder];
   if (game.phase === 'build') {
-    $('status').textContent = mode ? `${NAMES[builder]} is building · ${team.gold} gold` : '';
+    const friend = mode === 'online' && online.friendReady ? ' · friend is ready' : '';
+    const who = mode === 'online' ? `You are ${NAMES[builder]}` : `${NAMES[builder]} is building`;
+    $('status').textContent = mode ? `${who} · ${team.gold} gold${friend}` : '';
     for (const b of toolButtons) b.classList.toggle('active', b.dataset.tool === tool);
     for (const [kind, s] of Object.entries(stockLabels)) {
       const n = kind === 'ball' ? team.balls : team.reserve[kind];
       s.span.textContent = `${s.label} ${n} · ${s.cost}g`;
     }
   } else {
-    const left = Math.max(0, Math.ceil(TIME_LIMIT - game.time));
-    const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-    $('status').textContent = aim
-      ? `${NAMES[aim.team]} cannon · ${game.teams[aim.team].balls} balls · ${Math.floor(game.teams[aim.team].gold)} gold`
-      : sim.suddenDeath(game)
-        ? `${clock} · SUDDEN DEATH`
-        : `${clock} · sudden death in ${Math.ceil(SUDDEN_DEATH - game.time)}s`;
+    $('status').textContent = battleStatus();
     // the shared screen shows the cannon, so tell the other player how they are doing
     if (aim && mode === 'two') {
       const o = 1 - aim.team;
@@ -501,3 +597,10 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// opened from an invitation link
+const invited = readCode(new URLSearchParams(location.search).get('join'));
+if (invited) {
+  history.replaceState(null, '', location.pathname); // reloading should not join again
+  online.join(invited, home);
+}

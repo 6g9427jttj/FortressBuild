@@ -1,1 +1,1 @@
-{ "name": "fortressbuild", "private": true, "type": "module", "scripts": { "test": "node tests/sim.test.js", "start": "python3 -m http.server 8000" } }
+{ "name": "fortressbuild", "private": true, "type": "module", "scripts": { "test": "node tests/sim.test.js && node tests/protocol.test.js", "peer-server": "npx --yes --package=peer@1.0.2 peerjs --port 9000", "start": "python3 -m http.server 8000" } }

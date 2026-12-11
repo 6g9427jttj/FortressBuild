@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>FortressBuild</title>
-  <link rel="stylesheet" href="css/style.css?v=6">
+  <link rel="stylesheet" href="css/style.css?v=7">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -56,6 +56,7 @@
           <li>Your own soldiers walk through your own walls. Enemy walls must be broken.</li>
           <li>The cannon on your keep is strong but expensive.</li>
           <li>After 5 minutes comes sudden death: triple gold and weaker walls.</li>
+          <li>Play online: each player on their own device. Online, your keys are A S D F.</li>
           <li>Shared keyboard: Blue uses A S D F, Red uses H J K L (swords, archers, breakers, cannon).</li>
         </ul>
       </div>
@@ -68,12 +69,15 @@
       <div class="row" id="choices">
         <button class="primary" data-mode="ai">Play the computer</button>
         <button data-mode="two">2 players, one device</button>
+        <button id="online">Play online</button>
         <button id="share" aria-expanded="false">Share game</button>
       </div>
+      <div id="extra"></div>
       <img id="qr" src="assets/qr.svg" alt="QR code linking to FortressBuild" width="160" height="160" hidden>
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=6"></script>
+  <script src="vendor/peerjs.min.js"></script>
+  <script type="module" src="js/main.js?v=7"></script>
 </body>
 </html>
