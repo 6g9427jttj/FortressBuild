@@ -1,10 +1,24 @@
-// Screens, input and the game loop.
+/**
+ * Entry point: connects the pieces.
+ *
+ *  - owns the current game and mode ('ai', 'two' = one device, 'online');
+ *  - builds the HUD in index.html (tool buttons, army shop, battle bar) and keeps it up to date;
+ *  - turns pointer, touch, keyboard and tilt input into game commands and camera moves;
+ *  - runs the main loop: a fixed 1/30 s simulation step (sim.js), then one render (render.js);
+ *  - shows menus and end screens through one reusable overlay.
+ *
+ * Rules live in sim.js, drawing in render.js, networking in online.js. This file has no game
+ * rules of its own. Device features (haptics, fullscreen, wake lock) are in device.js and the
+ * tilt sensor is in sensors.js.
+ */
 import * as sim from './sim.js?v=9';
 import { createAI, aiBuild, LEVELS } from './ai.js?v=9';
 import { createOnline } from './online.js?v=9';
 import { readCode, makeSeed, KINDS } from './protocol.js?v=9';
 import * as audio from './audio.js?v=9';
 import { createRenderer } from './render.js?v=9';
+import { createTiltAim } from './sensors.js?v=9';
+import { haptic, canFullscreen, toggleFullscreen, keepAwake, registerServiceWorker } from './device.js?v=9';
 import { BUILD, UNITS, BALL, TIME_LIMIT, SUDDEN_DEATH, LAYOUTS, TWISTS, MAX_LEVEL, AIM } from './config.js?v=9';
 
 const $ = (id) => document.getElementById(id);
@@ -81,6 +95,7 @@ const closeOverlay = () => {
 function deny(message) {
   toast(message);
   audio.play('deny');
+  haptic('deny');
 }
 
 // ---------- the round: field and twist ----------
@@ -261,10 +276,32 @@ function refreshBattleBar() {
 
 // ---------- cannon (first person) ----------
 
+// Tilt to aim: pointing the phone turns the cannon. Only offered on touch devices with a sensor.
+const tilt = createTiltAim({
+  onTurn: (dyaw, dpitch) => aim && turnCannon(dyaw, dpitch),
+  onUnavailable: () => {
+    setTiltButton(false);
+    toast('No motion sensor found on this device');
+  },
+});
+$('tilt').hidden = !tilt.supported;
+
+function setTiltButton(on) {
+  $('tilt').setAttribute('aria-pressed', String(on));
+  if (!hasKeyboard) $('aimhint').textContent = on ? 'Point your phone to aim' : 'Drag to aim';
+}
+
+$('tilt').addEventListener('click', async () => {
+  if (tilt.active) tilt.stop();
+  else if (!(await tilt.start())) toast('Motion sensor not allowed');
+  setTiltButton(tilt.active);
+});
+
 function enterCannon(t) {
+  tilt.recenter(); // the way the phone points now is the centre of the aim
   aim = { team: t, yaw: t === 0 ? 0 : Math.PI, pitch: 0.35 };
   $('cannon').hidden = false;
-  $('aimhint').textContent = hasKeyboard ? `Drag or: ${AIM_KEYS[keysFor(t)].hint}` : 'Drag to aim';
+  $('aimhint').textContent = hasKeyboard ? `Drag or: ${AIM_KEYS[keysFor(t)].hint}` : tilt.active ? 'Point your phone to aim' : 'Drag to aim';
   $('battle').hidden = true;
   $('top').hidden = false;
 }
@@ -424,6 +461,7 @@ for (const b of document.querySelectorAll('[data-view]')) {
     const v = b.dataset.view;
     if (game.phase === 'build' && v !== 'field' && Number(v) !== builder) return toast('The enemy base is secret until the battle');
     view3d.view(v === 'field' ? v : Number(v), me());
+    for (const other of document.querySelectorAll('[data-view]')) other.classList.toggle('active', other === b);
   });
 }
 
@@ -443,11 +481,13 @@ function reset(seed = makeSeed()) {
 function newGame(chosen, team = 0, seed) {
   reset(seed);
   mode = chosen;
+  keepAwake(true); // the screen stays on until the match ends or the player leaves
   $('top').hidden = false;
   startBuild(team);
 }
 
 function home() {
+  keepAwake(false);
   reset();
   view3d.view('field');
   $('top').hidden = true;
@@ -492,8 +532,9 @@ for (const b of document.querySelectorAll('[data-level]')) {
   });
 }
 showLevel();
+// The button holds two icons; the data attribute decides which one css/hud.css shows.
 const soundLabel = () => {
-  $('sound').textContent = audio.isMuted() ? '🔇' : '🔊';
+  $('sound').dataset.muted = String(audio.isMuted());
   $('sound').setAttribute('aria-label', audio.isMuted() ? 'Sound is off' : 'Sound is on');
 };
 $('sound').addEventListener('click', () => {
@@ -501,6 +542,11 @@ $('sound').addEventListener('click', () => {
   soundLabel();
 });
 soundLabel();
+$('fullscreen').hidden = !canFullscreen;
+$('fullscreen').addEventListener('click', toggleFullscreen);
+// The rules are open by default only where there is room for them next to the buttons.
+$('howto').open = window.matchMedia('(min-width: 820px) and (min-height: 600px)').matches;
+registerServiceWorker();
 $('share').addEventListener('click', () => {
   $('qr').hidden = !$('qr').hidden;
   $('share').setAttribute('aria-expanded', String(!$('qr').hidden));
@@ -511,11 +557,14 @@ for (const b of document.querySelectorAll('#choices [data-mode]')) b.addEventLis
 
 function finish() {
   leaveCannon();
+  keepAwake(false);
   $('battle').hidden = true;
   const w = game.winner;
   const mine = mode === 'two' ? null : me(); // null: both players watch this screen
   const title = w === null ? 'Draw' : mine !== null ? (w === mine ? 'Victory!' : 'Defeat') : `${NAMES[w]} wins!`;
-  audio.play(mine !== null && w !== mine ? 'lose' : 'win');
+  const outcome = mine !== null && w !== mine ? 'lose' : 'win';
+  audio.play(outcome);
+  haptic(outcome);
   const took = `${Math.floor(game.time / 60)}:${String(Math.floor(game.time % 60)).padStart(2, '0')}`;
   overlay(
     title,
@@ -535,6 +584,8 @@ const STEP = 1 / 30;
 function announce(events) {
   for (const e of events) {
     audio.play(e.type);
+    // Your own cannon and the big events are felt in the hand; every arrow hit would be too much.
+    if (e.type !== 'fire' || mode === 'two' || e.team === me()) haptic(e.type);
     if (e.type === 'sudden') toast('Sudden death! Triple gold, weaker walls');
     if (e.type === 'stolen') toast(`${NAMES[e.team]} treasure has been stolen!`);
     if (e.type === 'returned') toast(`${NAMES[e.team]} treasure is back home`);

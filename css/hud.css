@@ -1,0 +1,295 @@
+/*
+ * Heads-up display drawn over the 3D scene:
+ *   #top     status chip, round twist and camera controls
+ *   #build   build-phase panel (tools, army shop, Ready)
+ *   #battle  battle-phase panel (deploy buttons per team)
+ *   #cannon  first-person aiming controls
+ *   #toast   short messages
+ * The containers ignore pointer events so the scene stays draggable around the controls.
+ */
+
+/* ---------- Top bar ---------- */
+
+#top {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  padding: calc(0.5rem + var(--safe-top)) calc(0.5rem + var(--safe-right)) 1.25rem calc(0.5rem + var(--safe-left));
+  /* fades out instead of ending in a hard edge */
+  background: linear-gradient(rgba(10, 14, 22, 0.7), rgba(10, 14, 22, 0));
+  pointer-events: none;
+}
+
+#top > * {
+  pointer-events: none;
+}
+
+#top button,
+#top .segmented {
+  pointer-events: auto;
+}
+
+.hud-info {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+}
+
+#twist {
+  max-width: 92vw;
+  padding: 0.15rem 0.7rem;
+  border-radius: var(--radius-pill);
+  background: rgba(10, 14, 22, 0.55);
+  color: var(--gold);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.round-buttons {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.round-buttons button.icon {
+  background: var(--panel);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+}
+
+/* Sound button shows one of two icons */
+#sound[data-muted="false"] .off,
+#sound[data-muted="true"] .on {
+  display: none;
+}
+
+/* ---------- Bottom panels ---------- */
+
+.panel {
+  position: fixed;
+  bottom: calc(0.5rem + var(--safe-bottom));
+  left: 50%;
+  display: grid;
+  gap: 0.5rem;
+  width: min(100% - 1rem, var(--panel-width));
+  padding: 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: var(--shadow-panel);
+  transform: translateX(-50%);
+  animation: rise var(--slow) var(--ease);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 1rem);
+  }
+}
+
+.eyebrow {
+  color: var(--ink-dim);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+#presets button {
+  min-height: 2.25rem;
+  padding: 0.2rem 0.8rem;
+  font-size: 0.8rem;
+}
+
+#tools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+#shop {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+#ready {
+  min-height: 3rem;
+  font-size: 1.05rem;
+}
+
+/* One stepper of the army shop:  [-]  swords 3 · 30g  [+] */
+.stock {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-m);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.stock span {
+  align-self: center;
+  padding: 0 0.25rem;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.stock button {
+  min-width: var(--tap);
+  border: 0;
+  border-radius: 0;
+  font-size: 1.2rem;
+}
+
+/* ---------- Battle bar ---------- */
+
+#battle .row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: stretch;
+}
+
+#battle b {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+#battle button {
+  padding: 0.3rem 0.2rem;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.team0 > b {
+  color: var(--blue-soft);
+}
+
+.team1 > b {
+  color: var(--red-soft);
+}
+
+/* ---------- Cannon (first person) ---------- */
+
+#cannon {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding: 1rem calc(1rem + var(--safe-right)) calc(1rem + var(--safe-bottom)) calc(1rem + var(--safe-left));
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+
+#cannon button {
+  min-width: 7rem;
+  min-height: 3.25rem;
+  pointer-events: auto;
+}
+
+#cannon .row {
+  align-items: center;
+}
+
+#aimhint {
+  padding: 0.2rem 0.8rem;
+  border-radius: var(--radius-pill);
+  background: rgba(10, 14, 22, 0.55);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+#shoot {
+  min-width: 9rem;
+  border-color: rgba(255, 255, 255, 0.3);
+  background: linear-gradient(var(--red), var(--red-deep));
+  font-size: 1.15rem;
+  letter-spacing: 0.1em;
+}
+
+@media (hover: hover) {
+  #shoot:hover {
+    background: linear-gradient(#ea5a4d, var(--red-deep));
+  }
+}
+
+/* Crosshair: a ring with four ticks */
+.crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2rem;
+  height: 2rem;
+  margin: -1rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.crosshair::before,
+.crosshair::after {
+  content: "";
+  position: absolute;
+  background: #fff;
+}
+
+.crosshair::before {
+  top: -0.6rem;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: calc(100% + 1.2rem);
+}
+
+.crosshair::after {
+  top: calc(50% - 1px);
+  left: -0.6rem;
+  width: calc(100% + 1.2rem);
+  height: 2px;
+}
+
+/* ---------- Toast ---------- */
+
+#toast {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  z-index: 3;
+  width: max-content;
+  max-width: 90vw;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: var(--shadow-panel);
+  text-align: center;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity var(--slow);
+  pointer-events: none;
+}
+
+#toast.show {
+  opacity: 1;
+}

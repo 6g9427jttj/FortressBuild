@@ -1,0 +1,223 @@
+/*
+ * Menu and message screens.
+ * One overlay is reused for the start menu, pause menu, online lobby and the end screen:
+ * the script swaps the title, text and buttons, and these styles cover all of them.
+ */
+
+#overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  padding: calc(1rem + var(--safe-top)) calc(1rem + var(--safe-right)) calc(1rem + var(--safe-bottom)) calc(1rem + var(--safe-left));
+  overflow: auto;
+  background: radial-gradient(circle at 50% 35%, rgba(20, 26, 40, 0.35), rgba(8, 10, 16, 0.82));
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+/* margin:auto centres the card, and still lets a tall card scroll from its top */
+.card {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 30rem);
+  margin: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-l);
+  background: linear-gradient(160deg, #222b3e, var(--panel-solid));
+  box-shadow: var(--shadow-panel), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: appear var(--slow) var(--ease);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(1rem) scale(0.98);
+  }
+}
+
+.card-intro,
+.card-actions {
+  display: grid;
+  align-content: start;
+  gap: 0.9rem;
+}
+
+/* ---------- Title ---------- */
+
+.crest {
+  justify-self: center;
+  width: 4rem;
+  height: 4rem;
+  filter: drop-shadow(0 0.25rem 0.5rem rgba(0, 0, 0, 0.5));
+}
+
+.crest svg {
+  width: 100%;
+  height: 100%;
+}
+
+.crest-blue {
+  fill: var(--blue);
+}
+
+.crest-red {
+  fill: var(--red);
+}
+
+.crest-tower {
+  fill: #f4ead2;
+}
+
+.crest-door {
+  fill: #2b2118;
+}
+
+.crest-rim {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+#title {
+  background: linear-gradient(#fff3cf, var(--gold));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font: 700 clamp(1.8rem, 8vw, 2.6rem) / 1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-align: center;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4));
+}
+
+/* ---------- Text and how-to ---------- */
+
+#text {
+  display: grid;
+  gap: 0.75rem;
+  color: var(--ink-dim);
+  text-align: center;
+}
+
+#text b {
+  color: var(--ink);
+}
+
+#howto {
+  text-align: left;
+}
+
+#howto summary {
+  padding: 0.5rem;
+  border-radius: var(--radius-m);
+  color: var(--gold);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  list-style: none;
+}
+
+#howto summary::-webkit-details-marker {
+  display: none;
+}
+
+#howto summary::after {
+  content: " ▾";
+}
+
+#howto[open] summary::after {
+  content: " ▴";
+}
+
+/* A long list scrolls inside the card, so the buttons never leave the screen */
+#howto ul {
+  display: grid;
+  gap: 0.4rem;
+  max-height: min(24rem, 38vh);
+  padding: 0.5rem 0.5rem 0 1.1rem;
+  overflow-y: auto;
+  scrollbar-color: var(--edge-strong) transparent;
+  scrollbar-width: thin;
+  font-size: 0.9rem;
+}
+
+/* ---------- Actions ---------- */
+
+#levels {
+  align-items: center;
+  color: var(--ink-dim);
+  font-size: 0.85rem;
+}
+
+/* Two columns of buttons, the first (main) action across both */
+#choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-content: stretch;
+}
+
+#choices > button:first-child {
+  grid-column: 1 / -1;
+  min-height: 3.25rem;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: linear-gradient(var(--green), var(--green-deep));
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+@media (hover: hover) {
+  #choices > button:first-child:hover {
+    background: linear-gradient(#38b373, var(--green-deep));
+  }
+}
+
+/* An odd last button (for example a lone Back) takes the full row */
+#choices > button:last-child:nth-child(even) {
+  grid-column: 1 / -1;
+}
+
+#extra {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+}
+
+#extra:empty {
+  display: none;
+}
+
+#qr,
+#joinqr {
+  display: block;
+  margin: 0 auto;
+  border-radius: var(--radius-s);
+  background: #fff;
+}
+
+#joinqr {
+  width: min(12.5rem, 60vw);
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.code {
+  font: 700 2rem/1.2 var(--font-mono);
+  letter-spacing: 0.2em;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+#code {
+  width: 100%;
+  padding: 0.6rem;
+  border: 2px solid var(--panel-raised);
+  border-radius: var(--radius-m);
+  background: #fff;
+  color: #111;
+  font: 1.25rem var(--font-mono);
+  text-align: center;
+  -webkit-user-select: text;
+  user-select: text;
+}

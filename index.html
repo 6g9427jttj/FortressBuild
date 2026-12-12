@@ -3,81 +3,138 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="FortressBuild is a 3D siege game for phone and PC browsers. Build a fortress, hire an army and carry the enemy treasure home.">
+  <meta name="theme-color" content="#141a26">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>FortressBuild</title>
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/tokens.css?v=9">
+  <link rel="stylesheet" href="css/base.css?v=9">
+  <link rel="stylesheet" href="css/hud.css?v=9">
+  <link rel="stylesheet" href="css/menu.css?v=9">
+  <link rel="stylesheet" href="css/responsive.css?v=9">
 </head>
 <body>
   <canvas id="view" aria-label="3D battlefield"></canvas>
 
+  <!-- Heads-up display: status line, round twist and camera controls -->
   <header id="top" hidden>
-    <div id="status"></div>
-    <div id="twist" hidden></div>
-    <div class="views">
-      <button data-view="0">Blue base</button>
-      <button data-view="field">Field</button>
-      <button data-view="1">Red base</button>
-      <button id="sound">🔊</button>
-      <button id="quit">Menu</button>
+    <div class="hud-info">
+      <div id="status" class="chip"></div>
+      <div id="twist" hidden></div>
     </div>
+    <nav class="views" aria-label="Camera and settings">
+      <div class="segmented" role="group" aria-label="Camera">
+        <button data-view="0">Blue base</button>
+        <button data-view="field">Field</button>
+        <button data-view="1">Red base</button>
+      </div>
+      <div class="round-buttons">
+        <button id="sound" class="icon" aria-label="Sound is on" data-muted="false">
+          <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+          <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></svg>
+        </button>
+        <button id="fullscreen" class="icon" aria-label="Fullscreen" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
+        <button id="quit" class="icon" aria-label="Menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </nav>
   </header>
 
   <div id="toast" role="status"></div>
 
-  <footer id="build" hidden>
+  <!-- Build phase: blocks, guards and the army you take into battle -->
+  <footer id="build" class="panel" hidden>
     <div class="row" id="presets">
       <button id="auto">Auto-build</button>
       <button id="load">My last fortress</button>
       <button id="clear">Clear</button>
     </div>
+    <h2 class="eyebrow">Fortress</h2>
     <div class="row" id="tools"></div>
+    <h2 class="eyebrow">Army</h2>
     <div class="row" id="shop"></div>
     <button id="ready" class="primary">Ready</button>
   </footer>
 
-  <footer id="battle" hidden></footer>
+  <!-- Battle phase: deploy soldiers and enter the cannon -->
+  <footer id="battle" class="panel" hidden></footer>
 
+  <!-- First-person cannon view -->
   <div id="cannon" hidden>
     <div class="crosshair"></div>
     <p id="aimhint">Drag to aim</p>
     <div class="row">
       <button id="leave">Leave cannon</button>
+      <button id="tilt" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 9c-1 2-1 4 0 6M21 9c1 2 1 4 0 6"/></svg>
+        Tilt to aim
+      </button>
       <button id="shoot" class="primary">FIRE</button>
     </div>
   </div>
 
+  <!-- Menu and every message screen (the script fills in title, text and buttons) -->
   <div id="overlay">
-    <div class="card">
-      <h1 id="title">FortressBuild</h1>
-      <div id="text">
-        <p>Build a fortress around your treasure, hire an army, then fight. <b>Win by having a swordsman carry the enemy treasure back to your keep.</b></p>
-        <ul>
-          <li>Tap or click to build. Tap a block again to stack it (3 high). Archers can stand on blocks.</li>
-          <li>Drag to turn the camera, pinch or scroll to zoom, two fingers or right-drag to move.</li>
-          <li>Your own soldiers walk through your own walls. Enemy walls must be broken.</li>
-          <li>The cannon on your keep is strong but expensive.</li>
-          <li>Every round has a new battlefield (river, highlands or forest) and one twist, shown at the top. Soldiers cannot cross deep water: use the bridges, or cannon them down.</li>
-          <li>Neutral mines in the middle pay gold to whoever holds them. Stand next to one to capture it; archers go for them by themselves.</li>
-          <li>After 5 minutes comes sudden death: triple gold and weaker walls.</li>
-          <li>Play online: each player on their own device. Online, your keys are A S D F.</li>
-          <li>Shared keyboard: Blue uses A S D F, Red uses H J K L (swords, archers, breakers, cannon).</li>
-        </ul>
+    <main class="card">
+      <div class="card-intro">
+        <div class="crest" aria-hidden="true">
+          <svg viewBox="0 0 64 64">
+            <path class="crest-blue" d="M8 6h24v54C20 56 8 47 8 32z"/>
+            <path class="crest-red" d="M32 6h24v26c0 15-12 24-24 28z"/>
+            <path class="crest-tower" d="M24 18h4v4h2v-4h4v4h2v-4h4v8h-2v24H26V26h-2z"/>
+            <path class="crest-door" d="M29 50v-8a3 3 0 0 1 6 0v8z"/>
+            <path class="crest-rim" d="M8 6h48v26c0 15-12 24-24 28C20 56 8 47 8 32z"/>
+          </svg>
+        </div>
+        <h1 id="title">FortressBuild</h1>
+        <div id="text">
+          <p class="lead">Build a fortress around your treasure, hire an army, then fight. <b>Win by having a swordsman carry the enemy treasure back to your keep.</b></p>
+          <details id="howto">
+            <summary>How to play</summary>
+            <ul>
+              <li>Tap or click to build. Tap a block again to stack it (3 high). Archers can stand on blocks.</li>
+              <li>Drag to turn the camera, pinch or scroll to zoom, two fingers or right-drag to move.</li>
+              <li>Your own soldiers walk through your own walls. Enemy walls must be broken.</li>
+              <li>The cannon on your keep is strong but expensive. On a phone, switch on <b>Tilt to aim</b> and point the phone at the target.</li>
+              <li>Every round has a new battlefield (river, highlands or forest) and one twist, shown at the top. Soldiers cannot cross deep water: use the bridges, or cannon them down.</li>
+              <li>Neutral mines in the middle pay gold to whoever holds them. Stand next to one to capture it; archers go for them by themselves.</li>
+              <li>After 5 minutes comes sudden death: triple gold and weaker walls.</li>
+              <li>Play online: each player on their own device. Online, your keys are A S D F.</li>
+              <li>Shared keyboard: Blue uses A S D F, Red uses H J K L (swords, archers, breakers, cannon).</li>
+            </ul>
+          </details>
+        </div>
       </div>
-      <div class="row" id="levels">
-        <span>Computer:</span>
-        <button data-level="easy">Easy</button>
-        <button data-level="normal">Normal</button>
-        <button data-level="hard">Hard</button>
+      <div class="card-actions">
+        <div class="row" id="levels" role="group" aria-label="Computer difficulty">
+          <span>Computer</span>
+          <div class="segmented">
+            <button data-level="easy">Easy</button>
+            <button data-level="normal">Normal</button>
+            <button data-level="hard">Hard</button>
+          </div>
+        </div>
+        <div class="row" id="choices">
+          <button class="primary" data-mode="ai">Play the computer</button>
+          <button data-mode="two">2 players, one device</button>
+          <button id="online">Play online</button>
+          <button id="share" aria-expanded="false">Share game</button>
+        </div>
+        <div id="extra"></div>
+        <img id="qr" src="assets/qr.svg" alt="QR code linking to FortressBuild" width="160" height="160" hidden>
       </div>
-      <div class="row" id="choices">
-        <button class="primary" data-mode="ai">Play the computer</button>
-        <button data-mode="two">2 players, one device</button>
-        <button id="online">Play online</button>
-        <button id="share" aria-expanded="false">Share game</button>
-      </div>
-      <div id="extra"></div>
-      <img id="qr" src="assets/qr.svg" alt="QR code linking to FortressBuild" width="160" height="160" hidden>
-    </div>
+    </main>
   </div>
+
+  <noscript><p class="noscript">FortressBuild needs JavaScript and WebGL to run.</p></noscript>
 
   <script src="vendor/peerjs.min.js"></script>
   <script type="module" src="js/main.js?v=9"></script>

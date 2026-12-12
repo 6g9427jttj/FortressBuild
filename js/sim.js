@@ -1,12 +1,152 @@
+/**
+ * @file sim.js - the rules of FortressBuild as plain functions over one game-state object.
+ *
+ * What it does: builds the battlefield from a seed, applies build-phase actions (place, remove, stock),
+ * and advances the battle one step at a time (step): soldier behaviour and pathfinding, combat, cannonballs,
+ * neutral mines, treasure stealing, income, sudden death and the time limit.
+ * What it does NOT do: no DOM, no 3D, no audio, no timers, no networking, and no Math.random. All randomness
+ * comes from the seed given to createGame, so the module runs in Node (tests/sim.test.js) and the online host
+ * and guest generate identical fields from the same seed.
+ *
+ * Imported by: main.js (game loop and UI), online.js (host/guest sync), render.js (geometry helpers idx,
+ * cannonMuzzle, ballVelocity, nodeOwner) and ai.js (the computer opponent uses place, stock, deploy, fire).
+ *
+ * Key concepts
+ * - Grid: the field is COLS x ROWS cells (config.js). x runs along the field length, z across its width.
+ *   A cell's index in g.grid and g.terrain is idx(x, z) = z * COLS + x. Soldiers, shots and mines have
+ *   continuous positions: cell (cx, cz) covers x in [cx, cx+1) and z in [cz, cz+1), centre (cx+0.5, cz+0.5).
+ *   y is height: 0 on the ground, n when standing on a block stack with n layers.
+ * - Teams: team 0 (Blue) owns the left side (small x) and team 1 (Red) the right side. Each has a 3x3 keep.
+ * - Phases: 'build' (place, remove, stock) -> 'battle' (step runs) -> 'over' (g.winner is 0, 1 or null = draw).
+ * - Time: step(g, dt) takes dt in seconds. main.js calls it with a fixed dt of 1/30 s. Without Math.random,
+ *   the same seed and the same sequence of calls always give the same result.
+ * - Almost every function mutates the game object `g` in place. g.events collects one-shot notifications
+ *   (sounds, effects) that the caller must drain, and g.gridVersion / g.terrainVersion are counters that
+ *   change whenever blocks or terrain change, so the renderer knows when to rebuild.
+ * - Typedefs for the game state are defined below and referenced from the other modules.
+ */
 // Pure game rules: no DOM, no 3D, so it can be tested in Node.
 import {
   COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, SUDDEN_DEATH, BUILD, UNITS, BALL, KEEP,
   LAYOUTS, MOVE, HILL_RANGE, BRIDGE_HP, NODE_RADIUS, NODE_INCOME, NODE_RATE, NODE_RATE_MORE, TWISTS, BOUNTY, TIMBER_PRICE, MASON_PRICE, FOG_RANGE, MARCH_SPEED, ARROW_SPEED,
 } from './config.js?v=9';
 
+/**
+ * @typedef {Object} Block One stack of blocks on a cell: an entry of g.grid (null = no block there).
+ * @property {'wood'|'stone'|'mine'} kind Type of the top layer.
+ * @property {0|1} team Owner.
+ * @property {number} level Number of layers, 1 to MAX_LEVEL. Also the y of soldiers standing on top.
+ * @property {number} hp Current hit points of the whole stack.
+ * @property {number} max Hit points of the undamaged stack: the sum of BUILD[layer].hp over its layers.
+ * @property {string[]} layers Layer kinds from bottom to top; the last one equals kind.
+ */
+
+/**
+ * @typedef {Object} TerrainCell An entry of g.terrain; null means plain, open ground.
+ * @property {'deep'|'ford'|'bridge'|'hill'|'forest'} kind Ground type (see MOVE in config.js).
+ * @property {number} [hp] Only for 'bridge': hit points left; at 0 it becomes a 'ford'.
+ */
+
+/**
+ * @typedef {Object} Unit A soldier.
+ * @property {number} id Unique id (from g.nextId).
+ * @property {0|1} team
+ * @property {'sword'|'archer'|'breaker'} kind Key of UNITS.
+ * @property {number} x Position in cells along the field length.
+ * @property {number} z Position in cells across the field.
+ * @property {number} y Height: 0 on the ground, or the level of the block it stands on.
+ * @property {number} hp Hit points; the unit is removed from g.units when this reaches 0.
+ * @property {number} cd Seconds until it may attack again (counts down, may go below 0).
+ * @property {boolean} guard True for a defender placed in the build phase, false for an attacker.
+ * @property {{x: number, z: number}} home Spawn position; guards walk back to it.
+ * @property {boolean} carrying True while holding the enemy treasure.
+ * @property {number} [face] Heading in radians, atan2(dx, dz) (note: x first); unset until it first acts.
+ */
+
+/**
+ * @typedef {Object} Treasure Each team has one, standing at its keep door.
+ * @property {number} x Position in cells.
+ * @property {number} z Position in cells.
+ * @property {number|null} carrier Id of the enemy soldier carrying it, or null.
+ * @property {number} dropped Seconds until a dropped treasure returns by itself; 0 when not dropped.
+ */
+
+/**
+ * @typedef {Object} Team
+ * @property {number} gold Current gold (income adds fractions).
+ * @property {number} balls Cannonballs in stock (bought in the build phase).
+ * @property {{sword: number, archer: number, breaker: number}} reserve Attackers bought in advance.
+ * @property {number} reload Seconds until the cannon can fire again.
+ * @property {Treasure} treasure This team's own treasure (the enemy tries to steal it).
+ */
+
+/**
+ * @typedef {Object} Projectile A cannonball or an arrow in flight.
+ * @property {number} id Unique id (from g.nextShot).
+ * @property {'ball'|'arrow'} type
+ * @property {0|1} team Who fired it.
+ * @property {number} x Position in cells.
+ * @property {number} y Height in cells.
+ * @property {number} z Position in cells.
+ * @property {number} [vx] Ball only: velocity in cells per second.
+ * @property {number} [vy] Ball only.
+ * @property {number} [vz] Ball only.
+ * @property {number} [target] Arrow only: id of the soldier it homes in on.
+ * @property {number} [damage] Arrow only: damage dealt on arrival.
+ * @property {{x: number, y: number, z: number}} [dir] Arrow only: direction to the target, set while flying.
+ */
+
+/**
+ * @typedef {Object} MapNode A neutral gold mine in the middle of the field.
+ * @property {number} x Position in cells.
+ * @property {number} z Position in cells.
+ * @property {number} p Capture progress from -1 (team 0 holds it) to 1 (team 1 holds it); 0 is neutral.
+ */
+
+/**
+ * @typedef {Object} GameEvent A one-shot notification for sound and effects. type is one of 'fire', 'boom',
+ * 'break', 'hit', 'arrow', 'deploy', 'stolen', 'returned', 'sudden', 'capture'; the other fields (team, x, y, z,
+ * kind) depend on the type.
+ * @property {string} type
+ */
+
+/**
+ * @typedef {Object} Game The whole match state, made by createGame.
+ * @property {Team[]} teams Index 0 and 1.
+ * @property {(Block|null)[]} grid COLS * ROWS cells, indexed by idx(x, z).
+ * @property {(TerrainCell|null)[]} terrain COLS * ROWS cells, indexed by idx(x, z).
+ * @property {MapNode[]} nodes Neutral mines, in a fixed order.
+ * @property {number[]} bridges Cell indexes of the bridges, in a fixed order (hp lives in g.terrain).
+ * @property {number|null} seed The seed the field was generated from (null when created without one).
+ * @property {number|null} layout Index into LAYOUTS.
+ * @property {string|null} twist Id of the round's twist (see TWISTS in config.js).
+ * @property {number} terrainVersion Incremented when terrain changes (a bridge falls).
+ * @property {number} gridVersion Incremented when blocks change.
+ * @property {Unit[]} units All soldiers, guards included.
+ * @property {Projectile[]} projectiles
+ * @property {GameEvent[]} events Filled by the rules; the caller empties it.
+ * @property {number} nextId Next soldier id.
+ * @property {number} nextShot Next projectile id.
+ * @property {'build'|'battle'|'over'} phase
+ * @property {0|1|null} winner Set when phase becomes 'over'; stays null for a draw.
+ * @property {number} time Seconds of battle time so far.
+ */
+
+/**
+ * Index of cell (x, z) in g.grid and g.terrain (row by row, COLS cells per row).
+ * @param {number} x Integer cell column, 0 to COLS-1.
+ * @param {number} z Integer cell row, 0 to ROWS-1.
+ * @returns {number}
+ */
 export const idx = (x, z) => z * COLS + x;
 
 // Without a seed the field is flat and has no twist (used by tests); the game always passes one.
+/**
+ * Creates a new match in the 'build' phase: both teams with START_GOLD, an empty grid, no soldiers.
+ * @param {number} [seed] Unsigned 32-bit integer that decides the layout, terrain and twist. Both online
+ *   peers must pass the same one. Left out, the field is flat with no twist (used by tests).
+ * @returns {Game}
+ */
 export function createGame(seed) {
   const g = {
     teams: [0, 1].map((t) => ({

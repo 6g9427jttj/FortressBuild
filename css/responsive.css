@@ -1,0 +1,168 @@
+/*
+ * Responsive layout.
+ * The base rules in hud.css and menu.css are written for a phone held upright. This file adds:
+ *   1. wider panels                (tablet and up, 600px)
+ *   2. a two-column menu           (laptop and tablet portrait, 820px wide and 600px tall)
+ *   3. side panels and a compact menu for a phone held sideways (landscape, under 520px tall)
+ *   4. narrow phones               (under 360px)
+ * Type and spacing scale on their own because everything is in rem and base.css grows the root size.
+ */
+
+/* Two teams side by side when there is room (both players share one device) */
+#battle {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+
+/* ---------- 1. Tablet and up ---------- */
+
+@media (min-width: 600px) {
+  #tools {
+    grid-template-columns: repeat(6, 1fr);
+  }
+
+  #shop {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .panel {
+    padding: 0.8rem;
+  }
+}
+
+/* ---------- 2. Laptop, desktop and tablet in portrait: two-column menu ---------- */
+
+@media (min-width: 820px) and (min-height: 600px) {
+  .card {
+    grid-template-columns: 1.15fr 1fr;
+    align-items: center;
+    gap: 2rem;
+    width: min(100%, 52rem);
+    padding: 2rem;
+  }
+
+  .crest {
+    width: 5rem;
+    height: 5rem;
+  }
+
+  #text {
+    text-align: left;
+  }
+
+  .lead {
+    text-align: center;
+  }
+}
+
+/* ---------- 3. Phone held sideways ---------- */
+
+@media (orientation: landscape) and (max-height: 520px) {
+  /* A short screen gets a compact interface: smaller root size, controls stay at least 40px */
+  html {
+    font-size: 13.5px;
+  }
+
+  /* The build and battle panels move to the right edge so the field stays visible.
+     They are as tall as their content and scroll if the screen is too short. */
+  #build,
+  #battle {
+    top: calc(0.5rem + var(--safe-top));
+    right: calc(0.5rem + var(--safe-right));
+    bottom: auto;
+    left: auto;
+    align-content: start;
+    gap: 0.35rem;
+    width: min(44vw, 22rem);
+    max-height: calc(100% - 1rem - var(--safe-top) - var(--safe-bottom));
+    padding: 0.5rem;
+    overflow-y: auto;
+    transform: none;
+    animation-name: slide-in;
+  }
+
+  #battle {
+    grid-template-columns: 1fr;
+  }
+
+  #tools {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  #shop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #build button,
+  #battle button,
+  .stock button {
+    min-height: max(40px, 2.5rem);
+  }
+
+  .stock button {
+    min-width: max(36px, 2.25rem);
+  }
+
+  .stock span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  #ready {
+    min-height: max(44px, 2.75rem);
+  }
+
+  .eyebrow {
+    display: none;
+  }
+
+  /* Keep the top bar clear of the side panel while one is showing */
+  body:has(#build:not([hidden]), #battle:not([hidden])) #top {
+    padding-right: calc(min(44vw, 22rem) + 1rem + var(--safe-right));
+  }
+
+  #top {
+    padding-bottom: 0.75rem;
+  }
+
+  .card {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 1.25rem;
+    width: min(100%, 44rem);
+    padding: 1rem;
+  }
+
+  .crest {
+    width: 3rem;
+    height: 3rem;
+  }
+
+  #title {
+    font-size: 1.6rem;
+  }
+
+  #text {
+    gap: 0.4rem;
+    font-size: 0.9rem;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+
+/* ---------- 4. Narrow phones ---------- */
+
+@media (max-width: 360px) {
+  .segmented button {
+    padding: 0.2rem 0.55rem;
+    font-size: 0.8rem;
+  }
+
+  #battle button {
+    font-size: 0.72rem;
+  }
+}
