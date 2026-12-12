@@ -174,7 +174,7 @@ package manager and nothing is downloaded when the game runs.
 ## Publishing changes
 
 When publishing changes, raise the `?v=` number so browsers load the new files:
-`grep -rl 'v=9' index.html js tests | xargs sed -i 's/v=9/v=10/g'` (the current number is 9).
+`grep -rl 'v=10' index.html js tests | xargs sed -i 's/v=10/v=11/g'` (the current number is 10).
 The service worker always asks the network first, so it never serves an outdated copy while online.
 
 ## Not built yet

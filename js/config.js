@@ -13,7 +13,7 @@
  * z across its width.
  * Team 0 (Blue) owns the left side (small x), team 1 (Red) the right side (large x). See sim.js for the
  * typedefs that describe the game state.
- * Importers load this file with a "?v=9" cache-busting suffix; keep the suffix identical everywhere.
+ * Importers load this file with a "?v=10" cache-busting suffix; keep the suffix identical everywhere.
  */
 // All balancing numbers live here.
 // ---------- field size ----------

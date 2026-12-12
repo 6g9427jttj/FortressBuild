@@ -29,7 +29,7 @@
 import {
   COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, SUDDEN_DEATH, BUILD, UNITS, BALL, KEEP,
   LAYOUTS, MOVE, HILL_RANGE, BRIDGE_HP, NODE_RADIUS, NODE_INCOME, NODE_RATE, NODE_RATE_MORE, TWISTS, BOUNTY, TIMBER_PRICE, MASON_PRICE, FOG_RANGE, MARCH_SPEED, ARROW_SPEED,
-} from './config.js?v=9';
+} from './config.js?v=10';
 
 /**
  * @typedef {Object} Block One stack of blocks on a cell: an entry of g.grid (null = no block there).

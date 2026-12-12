@@ -16,8 +16,8 @@
  *
  * Imported by online.js. The PeerJS library is loaded as a plain script and found on `window.Peer`.
  */
-import { SERVER, ICE_SERVERS } from './net-config.js?v=9';
-import { makeCode } from './protocol.js?v=9';
+import { SERVER, ICE_SERVERS } from './net-config.js?v=10';
+import { makeCode } from './protocol.js?v=10';
 
 const PREFIX = 'fortressbuild-';
 const SERVER_ERRORS = ['network', 'server-error', 'socket-error', 'socket-closed'];

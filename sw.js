@@ -53,7 +53,7 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      // `ignoreSearch` so a cached `main.js` also answers a request for `main.js?v=9`
+      // `ignoreSearch` so a cached `main.js` also answers a request for `main.js?v=10`
       .catch(() => caches.match(request, { ignoreSearch: true })),
   );
 });

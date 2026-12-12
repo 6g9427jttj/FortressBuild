@@ -34,11 +34,11 @@
  */
 // Everything 3D: scene, cameras and keeping meshes in step with the game state.
 import * as THREE from '../vendor/three.module.min.js';
-import { COLS, ROWS, ZONE, KEEP, UNITS, NODE_RADIUS, BRIDGE_HP } from './config.js?v=9';
-import { idx, cannonMuzzle, ballVelocity, nodeOwner } from './sim.js?v=9';
-import { BALL } from './config.js?v=9';
-import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture, box as partBox, tube, blob, build, seeded } from './models.js?v=9';
-import { createScenery } from './scenery.js?v=9';
+import { COLS, ROWS, ZONE, KEEP, UNITS, NODE_RADIUS, BRIDGE_HP } from './config.js?v=10';
+import { idx, cannonMuzzle, ballVelocity, nodeOwner } from './sim.js?v=10';
+import { BALL } from './config.js?v=10';
+import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture, box as partBox, tube, blob, build, seeded } from './models.js?v=10';
+import { createScenery } from './scenery.js?v=10';
 
 /**
  * Create the renderer for one canvas: WebGL renderer, lights, static battlefield, keeps and

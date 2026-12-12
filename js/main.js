@@ -11,15 +11,15 @@
  * rules of its own. Device features (haptics, fullscreen, wake lock) are in device.js and the
  * tilt sensor is in sensors.js.
  */
-import * as sim from './sim.js?v=9';
-import { createAI, aiBuild, LEVELS } from './ai.js?v=9';
-import { createOnline } from './online.js?v=9';
-import { readCode, makeSeed, KINDS } from './protocol.js?v=9';
-import * as audio from './audio.js?v=9';
-import { createRenderer } from './render.js?v=9';
-import { createTiltAim } from './sensors.js?v=9';
-import { haptic, canFullscreen, toggleFullscreen, keepAwake, registerServiceWorker } from './device.js?v=9';
-import { BUILD, UNITS, BALL, TIME_LIMIT, SUDDEN_DEATH, LAYOUTS, TWISTS, MAX_LEVEL, AIM } from './config.js?v=9';
+import * as sim from './sim.js?v=10';
+import { createAI, aiBuild, LEVELS } from './ai.js?v=10';
+import { createOnline } from './online.js?v=10';
+import { readCode, makeSeed, KINDS } from './protocol.js?v=10';
+import * as audio from './audio.js?v=10';
+import { createRenderer } from './render.js?v=10';
+import { createTiltAim } from './sensors.js?v=10';
+import { haptic, canFullscreen, toggleFullscreen, keepAwake, registerServiceWorker } from './device.js?v=10';
+import { BUILD, UNITS, BALL, TIME_LIMIT, SUDDEN_DEATH, LAYOUTS, TWISTS, MAX_LEVEL, AIM } from './config.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const NAMES = ['Blue', 'Red'];

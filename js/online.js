@@ -17,10 +17,10 @@
  * This module draws no graphics and starts no loop. main.js calls `tick`, `share` and
  * `guestStep` from its frame loop, and passes in the screen functions through `app`.
  */
-import * as sim from './sim.js?v=9';
-import { BALL, ARROW_SPEED } from './config.js?v=9';
-import { openLink } from './net.js?v=9';
-import { PROTOCOL, makeCode, readCode, makeSeed, readSeed, parseCommand, encodeState, encodeGrid, applyState } from './protocol.js?v=9';
+import * as sim from './sim.js?v=10';
+import { BALL, ARROW_SPEED } from './config.js?v=10';
+import { openLink } from './net.js?v=10';
+import { PROTOCOL, makeCode, readCode, makeSeed, readSeed, parseCommand, encodeState, encodeGrid, applyState } from './protocol.js?v=10';
 import qrcode from '../vendor/qrcode.js';
 
 const SEND_EVERY = 1 / 15; // seconds between state updates

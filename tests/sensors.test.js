@@ -1,6 +1,6 @@
 // Tilt-to-aim maths: pointing direction from sensor angles, wrap-around, smoothing and dead zone.
 import assert from 'node:assert/strict';
-import { pointingDirection, createTiltFilter, wrapAngle } from '../js/sensors.js?v=9';
+import { pointingDirection, createTiltFilter, wrapAngle } from '../js/sensors.js?v=10';
 
 const DEG = Math.PI / 180;
 const near = (actual, expected, tolerance = 1e-9) =>

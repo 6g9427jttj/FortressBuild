@@ -13,8 +13,8 @@
  * Coordinates and units are those of sim.js: cells, seconds, radians for angles.
  */
 // Computer opponent. It plays by the same rules and the same gold as a human.
-import { KEEP, UNITS, BALL, COLS } from './config.js?v=9';
-import { place, stock, deploy, fire, cannonMuzzle, idx } from './sim.js?v=9';
+import { KEEP, UNITS, BALL, COLS } from './config.js?v=10';
+import { place, stock, deploy, fire, cannonMuzzle, idx } from './sim.js?v=10';
 
 /**
  * Build phase: places a mine, a front wall across the keep's entrance (wood with a 3-cell stone section

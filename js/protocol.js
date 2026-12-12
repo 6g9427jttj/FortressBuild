@@ -24,7 +24,7 @@
  */
 // What the two browsers say to each other. No DOM or network code, so it can be tested.
 // The host runs the game: it receives commands and sends the state of the match.
-import { BUILD, UNITS, AIM } from './config.js?v=9';
+import { BUILD, UNITS, AIM } from './config.js?v=10';
 
 /** @type {number} Protocol version sent in hello/welcome; peers with different versions refuse to play. */
 export const PROTOCOL = 2; // raise when messages change

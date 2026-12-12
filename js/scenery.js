@@ -9,8 +9,8 @@
  * Imported by render.js.
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { COLS, ROWS } from './config.js?v=9';
-import { box, tube, blob, build, seeded, canvasTexture, grassTexture } from './models.js?v=9';
+import { COLS, ROWS } from './config.js?v=10';
+import { box, tube, blob, build, seeded, canvasTexture, grassTexture } from './models.js?v=10';
 
 /**
  * Add the surroundings to a Three.js scene and set its sky and fog.
