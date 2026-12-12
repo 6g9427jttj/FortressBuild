@@ -1,11 +1,11 @@
 // What the two browsers say to each other. No DOM or network code, so it can be tested.
 // The host runs the game: it receives commands and sends the state of the match.
-import { BUILD, UNITS } from './config.js?v=7';
+import { BUILD, UNITS } from './config.js?v=8';
 
-export const PROTOCOL = 1; // raise when messages change
+export const PROTOCOL = 2; // raise when messages change
 export const KINDS = ['sword', 'archer', 'breaker'];
 const BLOCKS = { w: 'wood', s: 'stone', m: 'mine' };
-const EVENTS = ['fire', 'boom', 'break', 'hit', 'arrow', 'deploy', 'stolen', 'returned', 'sudden'];
+const EVENTS = ['fire', 'boom', 'break', 'hit', 'arrow', 'deploy', 'stolen', 'returned', 'sudden', 'capture'];
 
 // ---------- game codes (no I, L, O, 0 or 1, which are easy to confuse) ----------
 
@@ -14,6 +14,11 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export function makeCode(bytes = crypto.getRandomValues(new Uint8Array(6))) {
   return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
 }
+
+// ---------- the round's seed: the host picks it, both browsers build the same field from it ----------
+
+export const makeSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+export const readSeed = (v) => (Number.isInteger(v) && v >= 0 && v < 2 ** 32 ? v : null);
 
 // Accepts a typed code or a whole invitation link. Returns null if it is neither.
 export function readCode(text) {
@@ -62,6 +67,9 @@ export function encodeState(g) {
       u.id, u.team, KINDS.indexOf(u.kind), round(u.x), round(u.z), round(u.y), Math.ceil(u.hp),
       u.face === undefined ? null : round(u.face), round(Math.max(0, u.cd)), u.guard ? 1 : 0,
     ]),
+    // the field itself comes from the seed; only what changes during the battle is sent
+    nodes: g.nodes.map((m) => round(m.p)),
+    bridges: g.bridges.map((i) => (g.terrain[i].kind === 'bridge' ? Math.ceil(g.terrain[i].hp) : 0)),
     shots: g.projectiles.map((p) => {
       const v = p.type === 'ball' ? [p.vx, p.vy, p.vz] : [p.dir?.x ?? 0, p.dir?.y ?? 0, p.dir?.z ?? 0];
       return [p.id, p.type === 'ball' ? 0 : 1, p.team, ...[p.x, p.y, p.z, ...v].map(round)];
@@ -98,6 +106,19 @@ export function applyState(g, s) {
       else p.dir = { x: n(vx), y: n(vy), z: n(vz) };
       return p;
     });
+  list(s.nodes).forEach((p, i) => {
+    if (g.nodes[i]) g.nodes[i].p = Math.max(-1, Math.min(1, n(p)));
+  });
+  list(s.bridges).forEach((hp, i) => {
+    const cell = g.terrain[g.bridges[i]];
+    if (!cell) return;
+    const left = n(hp);
+    if (left > 0 && cell.kind === 'bridge') cell.hp = left;
+    else if (left <= 0 && cell.kind === 'bridge') {
+      g.terrain[g.bridges[i]] = { kind: 'ford' };
+      g.terrainVersion++;
+    }
+  });
   // the grid is only sent when it has changed
   if (Array.isArray(s.grid)) {
     g.grid.fill(null);

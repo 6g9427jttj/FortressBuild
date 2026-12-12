@@ -76,6 +76,7 @@ const SOUNDS = {
   deploy: () => { tone('sawtooth', 220, 220, 0.12, 0.12); tone('sawtooth', 330, 330, 0.2, 0.12, 0.1); },
   stolen: () => [0, 0.18, 0.36].forEach((d) => tone('square', 660, 440, 0.16, 0.18, d)),
   returned: () => { tone('triangle', 440, 440, 0.15, 0.25); tone('triangle', 660, 660, 0.3, 0.25, 0.14); },
+  capture: () => { tone('triangle', 520, 520, 0.12, 0.22); tone('triangle', 780, 780, 0.22, 0.22, 0.1); },
   sudden: () => [0, 0.3].forEach((d) => tone('sawtooth', 110, 110, 0.28, 0.3, d)),
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.35, 0.3, i * 0.16)),
   lose: () => [392, 330, 262].forEach((f, i) => tone('triangle', f, f * 0.97, 0.45, 0.3, i * 0.25)),

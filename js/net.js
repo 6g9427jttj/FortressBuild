@@ -1,7 +1,7 @@
 // A direct browser-to-browser link (WebRTC data channel). PeerJS and its server
 // are only used to introduce the two browsers to each other.
-import { SERVER, ICE_SERVERS } from './net-config.js?v=7';
-import { makeCode } from './protocol.js?v=7';
+import { SERVER, ICE_SERVERS } from './net-config.js?v=8';
+import { makeCode } from './protocol.js?v=8';
 
 const PREFIX = 'fortressbuild-';
 const SERVER_ERRORS = ['network', 'server-error', 'socket-error', 'socket-closed'];

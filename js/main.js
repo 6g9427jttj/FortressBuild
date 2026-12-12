@@ -1,11 +1,11 @@
 // Screens, input and the game loop.
-import * as sim from './sim.js?v=7';
-import { createAI, aiBuild, LEVELS } from './ai.js?v=7';
-import { createOnline } from './online.js?v=7';
-import { readCode } from './protocol.js?v=7';
-import * as audio from './audio.js?v=7';
-import { createRenderer } from './render.js?v=7';
-import { BUILD, UNITS, BALL, TIME_LIMIT, SUDDEN_DEATH } from './config.js?v=7';
+import * as sim from './sim.js?v=8';
+import { createAI, aiBuild, LEVELS } from './ai.js?v=8';
+import { createOnline } from './online.js?v=8';
+import { readCode, makeSeed } from './protocol.js?v=8';
+import * as audio from './audio.js?v=8';
+import { createRenderer } from './render.js?v=8';
+import { BUILD, UNITS, BALL, TIME_LIMIT, SUDDEN_DEATH, LAYOUTS, TWISTS } from './config.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const NAMES = ['Blue', 'Red'];
@@ -19,7 +19,7 @@ try {
   throw err;
 }
 
-let game = sim.createGame();
+let game = sim.createGame(makeSeed());
 let mode = null; // 'ai', 'two' (one device) or 'online'
 let builder = 0;
 let tool = 'wood';
@@ -83,6 +83,13 @@ function deny(message) {
   audio.play('deny');
 }
 
+// ---------- the round: field and twist ----------
+
+function roundText(g) {
+  const twist = TWISTS.find((t) => t.id === g.twist);
+  return g.layout === null ? '' : `${LAYOUTS[g.layout]} · ${twist.name}: ${twist.text}`;
+}
+
 // ---------- build phase ----------
 
 const TOOLS = [
@@ -143,7 +150,7 @@ function startBuild(t) {
   $('build').hidden = false;
   $('load').disabled = !store.get('fb-fortress');
   closeOverlay();
-  toast(`${NAMES[t]}: build your defence and buy your attack army`);
+  toast(`${NAMES[t]}: ${roundText(game)}`);
 }
 
 $('ready').addEventListener('click', () => {
@@ -208,7 +215,7 @@ function send(t, kind) {
     if (online.frozen) return;
     if (online.isGuest) {
       const { gold, reserve } = game.teams[t];
-      if (!reserve[kind] && gold < UNITS[kind].cost) return deny('Not enough gold');
+      if (!reserve[kind] && gold < sim.price(game, kind)) return deny('Not enough gold');
       return online.command({ type: 'deploy', kind });
     }
   }
@@ -242,7 +249,7 @@ function refreshBattleBar() {
     const team = game.teams[t];
     const ball = kind === 'ball';
     const have = ball ? team.balls : team.reserve[kind];
-    const cost = ball ? BALL.cost : UNITS[kind].cost;
+    const cost = sim.price(game, kind);
     const key = hasKeyboard ? `<kbd>${keyName(DEPLOY_KEYS[keysFor(t)][ball ? 3 : KINDS.indexOf(kind)])}</kbd>` : '';
     const label = (ball ? 'Cannon' : `Send ${UNITS[kind].name.toLowerCase()}`) + key;
     const html = `${label}<small>${have ? `${have} ready` : `${cost} g`}</small>`;
@@ -282,7 +289,7 @@ function shoot() {
     if (online.isGuest) {
       const team = game.teams[aim.team];
       if (team.reload > 0) return deny('Reloading…');
-      if (!team.balls && team.gold < BALL.cost) return deny('No cannonball and not enough gold');
+      if (!team.balls && team.gold < sim.price(game, 'ball')) return deny('No cannonball and not enough gold');
       team.reload = BALL.reload; // until the host answers
       return online.command({ type: 'fire', yaw: aim.yaw, pitch: aim.pitch });
     }
@@ -329,7 +336,7 @@ function canPlace(cell) {
   const c = game.grid[sim.idx(cell.x, cell.z)];
   const guard = game.units.some((u) => u.team === builder && Math.floor(u.x) === cell.x && Math.floor(u.z) === cell.z);
   if (tool === 'remove') return guard || c?.team === builder;
-  if (!sim.canBuildAt(builder, cell.x, cell.z) || team.gold < (BUILD[tool] || UNITS[tool]).cost) return false;
+  if (!sim.canBuildAt(builder, cell.x, cell.z) || team.gold < sim.price(game, tool)) return false;
   if (tool === 'sword') return !c && !guard;
   if (tool === 'archer') return !guard && c?.kind !== 'mine';
   if (tool === 'mine') return !c && !guard;
@@ -353,7 +360,7 @@ const release = (e) => {
   if (ok) audio.play('place');
   if (e.pointerType === 'mouse') view3d.hover(game, sim.inZone(builder, cell.x, cell.z) ? cell : null, sim.inZone(builder, cell.x, cell.z) && canPlace(cell));
   if (!ok && tool !== 'remove') {
-    const cost = (BUILD[tool] || UNITS[tool]).cost;
+    const cost = sim.price(game, tool);
     deny(!sim.canBuildAt(builder, cell.x, cell.z) ? 'Build on your own coloured ground' : game.teams[builder].gold < cost ? 'Not enough gold' : "That can't go there");
   }
 };
@@ -424,9 +431,9 @@ for (const b of document.querySelectorAll('[data-view]')) {
 // ---------- match flow ----------
 
 // Clear away the previous match.
-function reset() {
+function reset(seed = makeSeed()) {
   mode = null;
-  game = sim.createGame();
+  game = sim.createGame(seed);
   ai = null;
   view3d.reset();
   leaveCannon();
@@ -434,8 +441,8 @@ function reset() {
   $('battle').hidden = true;
 }
 
-function newGame(chosen, team = 0) {
-  reset();
+function newGame(chosen, team = 0, seed) {
+  reset(seed);
   mode = chosen;
   $('top').hidden = false;
   startBuild(team);
@@ -459,7 +466,7 @@ const online = createOnline({
   home,
   reset,
   enterBattle,
-  startRound: (team) => newGame('online', team),
+  startRound: (team, seed) => newGame('online', team, seed),
   resetView: () => view3d.reset(),
 });
 
@@ -532,6 +539,7 @@ function announce(events) {
     if (e.type === 'sudden') toast('Sudden death! Triple gold, weaker walls');
     if (e.type === 'stolen') toast(`${NAMES[e.team]} treasure has been stolen!`);
     if (e.type === 'returned') toast(`${NAMES[e.team]} treasure is back home`);
+    if (e.type === 'capture') toast(`${NAMES[e.team]} captured a mine`);
   }
 }
 
@@ -577,10 +585,17 @@ function frame(now) {
     const friend = mode === 'online' && online.friendReady ? ' · friend is ready' : '';
     const who = mode === 'online' ? `You are ${NAMES[builder]}` : `${NAMES[builder]} is building`;
     $('status').textContent = mode ? `${who} · ${team.gold} gold${friend}` : '';
-    for (const b of toolButtons) b.classList.toggle('active', b.dataset.tool === tool);
+    for (const b of toolButtons) {
+      b.classList.toggle('active', b.dataset.tool === tool);
+      if (b.dataset.tool !== 'remove') {
+        const text = `${sim.price(game, b.dataset.tool)} g`;
+        const small = b.querySelector('small');
+        if (small.textContent !== text) small.textContent = text;
+      }
+    }
     for (const [kind, s] of Object.entries(stockLabels)) {
       const n = kind === 'ball' ? team.balls : team.reserve[kind];
-      s.span.textContent = `${s.label} ${n} · ${s.cost}g`;
+      s.span.textContent = `${s.label} ${n} · ${sim.price(game, kind)}g`;
     }
   } else {
     $('status').textContent = battleStatus();
@@ -590,6 +605,10 @@ function frame(now) {
       $('status').textContent += ` · ${NAMES[o]} ${Math.floor(game.teams[o].gold)} gold (${DEPLOY_KEYS[o].slice(0, 3).map(keyName).join(' ')} send)`;
     }
   }
+
+  const banner = mode ? roundText(game) : '';
+  if ($('twist').textContent !== banner) $('twist').textContent = banner;
+  $('twist').hidden = !banner;
 
   // while building, the other player's base stays hidden
   view3d.draw(game, dt, { hidden: game.phase === 'build' ? 1 - builder : -1, aim });

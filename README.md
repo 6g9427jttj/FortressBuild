@@ -28,6 +28,16 @@ for both. A lost connection ends the match; there is no rejoining.
 
 The free [PeerJS](https://peerjs.com/) server introduces the browsers.
 
+## Every round is different
+
+Each round gets a new battlefield (river crossing, highlands or dark forest, mirrored so it is fair)
+and one twist (bonus gold, cheaper wood or stone, gold rush, fog, forced march), shown at the top
+while you build. Soldiers cannot cross deep water: they use the bridges or the slow ford, and a
+cannonball can destroy a bridge. Hills slow soldiers down but give archers range, and forests slow
+everyone. Neutral mines in the middle pay gold to whoever holds them: stand next to one to capture
+it. Archers go for them by themselves. Online, the host picks a seed and both browsers build the
+same field from it.
+
 ## Self-hosting with Docker
 
 ```sh
@@ -80,7 +90,7 @@ When publishing changes, raise the `?v=` number in `index.html` and the imports 
 | `js/protocol.js` | Messages between the two browsers |
 | `js/main.js` | Screens, input, game loop |
 
-Tests: `node tests/sim.test.js && node tests/protocol.test.js` (Node 22 or newer, nothing to install).
+Tests: `node tests/sim.test.js && node tests/protocol.test.js && node tests/terrain.test.js` (Node 22 or newer, nothing to install).
 
 Third-party code is copied into `vendor/` (Three.js 180, PeerJS 1.5.5, qrcode-generator 2.0.4), so
 there is no package manager and nothing is downloaded when the game runs.

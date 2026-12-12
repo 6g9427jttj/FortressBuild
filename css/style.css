@@ -55,3 +55,4 @@ kbd { margin-left: 6px; padding: 0 5px; border: 1px solid rgba(255,255,255,.35);
 .code { font: 700 32px/1.2 ui-monospace, monospace; letter-spacing: .2em; user-select: text; -webkit-user-select: text; }
 #joinqr { width: min(200px, 60vw); height: auto; background: #fff; border-radius: 8px; image-rendering: pixelated; }
 #code { width: 100%; font: 20px ui-monospace, monospace; text-align: center; padding: 10px; border-radius: 10px; border: 2px solid #4c566a; background: #fff; color: #111; user-select: text; -webkit-user-select: text; }
+#twist { text-align: center; font-size: 13px; color: #ffd54a; max-width: 92vw; }

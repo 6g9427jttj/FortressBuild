@@ -1,9 +1,9 @@
 // "Play online": the lobby screens and the match between two browsers.
 // The creator of a game is the host (Blue) and runs the rules; the friend is Red.
-import * as sim from './sim.js?v=7';
-import { BALL } from './config.js?v=7';
-import { openLink } from './net.js?v=7';
-import { PROTOCOL, makeCode, readCode, parseCommand, encodeState, encodeGrid, applyState } from './protocol.js?v=7';
+import * as sim from './sim.js?v=8';
+import { BALL } from './config.js?v=8';
+import { openLink } from './net.js?v=8';
+import { PROTOCOL, makeCode, readCode, makeSeed, readSeed, parseCommand, encodeState, encodeGrid, applyState } from './protocol.js?v=8';
 import qrcode from '../vendor/qrcode.js';
 
 const SEND_EVERY = 1 / 15; // seconds between state updates
@@ -146,12 +146,15 @@ export function createOnline(app) {
               setTimeout(() => old.close(), 500);
               return failed('version', back);
             }
-            link.send({ type: 'welcome', v: PROTOCOL });
+            const seed = makeSeed(); // the host decides the field and the twist
+            link.send({ type: 'welcome', v: PROTOCOL, seed });
             started = true;
-            newRound();
+            newRound(seed);
           } else if (role === 'guest' && msg.type === 'welcome') {
+            const seed = readSeed(msg.seed);
+            if (seed === null) return abandon(() => failed('version', back));
             started = true;
-            newRound();
+            newRound(seed);
           } else if (role === 'guest' && msg.type === 'version') abandon(() => failed('version', back));
           else if (started) receive(msg);
         } catch (err) {
@@ -165,9 +168,9 @@ export function createOnline(app) {
 
   const team = () => (role === 'guest' ? 1 : 0);
 
-  function newRound() {
+  function newRound(seed) {
     s = fresh();
-    app.startRound(team());
+    app.startRound(team(), seed);
   }
 
   function receive(msg) {
@@ -192,7 +195,7 @@ export function createOnline(app) {
     } else if (msg.type === 'friendReady') {
       s.friendReady = true;
       if (!s.iAmReady) app.toast('Your friend is ready');
-    } else if (msg.type === 'rebuild') newRound();
+    } else if (msg.type === 'rebuild') newRound(readSeed(msg.seed) ?? 0);
     else if (msg.type === 'state') {
       const first = game.phase === 'build';
       if (first) app.resetView(); // the build preview used its own unit numbers
@@ -332,8 +335,9 @@ export function createOnline(app) {
   // ---------- after the match ----------
 
   function restart() {
-    link.send({ type: 'rebuild' });
-    newRound();
+    const seed = makeSeed(); // every rematch is played on a new field
+    link.send({ type: 'rebuild', seed });
+    newRound(seed);
   }
 
   function rematch() {

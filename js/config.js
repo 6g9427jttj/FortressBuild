@@ -26,3 +26,26 @@ export const BALL = { cost: 90, damage: 340, unitDamage: 140, radius: 1.6, speed
 export const KEEP = [ { x: 1, z: 5 }, { x: COLS - 4, z: 5 } ];
 export const TIME_LIMIT = 480;      // seconds, then the match is a draw
 export const SUDDEN_DEATH = 300;    // then income triples and walls fall twice as fast
+
+// ---------- the battlefield: generated again every round ----------
+export const LAYOUTS = ['River crossing', 'Highlands', 'Dark forest'];
+// Speed on each kind of ground (deep water cannot be entered at all).
+export const MOVE = { forest: 0.55, hill: 0.7, ford: 0.5, bridge: 1 };
+export const HILL_RANGE = 1.5;     // extra archer range on a hill
+export const BRIDGE_HP = 220;      // a destroyed bridge becomes a slow ford
+// Neutral mines in the middle: stand next to one to capture it.
+export const NODE_RADIUS = 1.8;
+export const NODE_INCOME = 3;      // gold per second for each one you hold
+export const NODE_RATE = 0.08;     // capture progress per second, plus NODE_RATE_MORE for each soldier (up to 3)
+export const NODE_RATE_MORE = 0.04;
+
+// One twist is drawn for every round, so both players know it while building.
+export const TWISTS = [
+  { id: 'bounty', name: 'Royal bounty', text: 'Both sides start with 200 extra gold.' },
+  { id: 'timber', name: 'Timber sale', text: 'Wood blocks cost half.' },
+  { id: 'masons', name: "Masons' guild", text: 'Stone blocks are 40% cheaper.' },
+  { id: 'goldrush', name: 'Gold rush', text: 'Neutral mines pay double.' },
+  { id: 'fog', name: 'Thick fog', text: 'Archers see only 60% as far.' },
+  { id: 'march', name: 'Forced march', text: 'Everyone moves 25% faster.' },
+];
+export const BOUNTY = 200;

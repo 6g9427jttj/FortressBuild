@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>FortressBuild</title>
-  <link rel="stylesheet" href="css/style.css?v=7">
+  <link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
   <canvas id="view" aria-label="3D battlefield"></canvas>
 
   <header id="top" hidden>
     <div id="status"></div>
+    <div id="twist" hidden></div>
     <div class="views">
       <button data-view="0">Blue base</button>
       <button data-view="field">Field</button>
@@ -54,6 +55,8 @@
           <li>Drag to turn the camera, pinch or scroll to zoom, two fingers or right-drag to move.</li>
           <li>Your own soldiers walk through your own walls. Enemy walls must be broken.</li>
           <li>The cannon on your keep is strong but expensive.</li>
+          <li>Every round has a new battlefield (river, highlands or forest) and one twist, shown at the top. Soldiers cannot cross deep water: use the bridges, or cannon them down.</li>
+          <li>Neutral mines in the middle pay gold to whoever holds them. Stand next to one to capture it; archers go for them by themselves.</li>
           <li>After 5 minutes comes sudden death: triple gold and weaker walls.</li>
           <li>Play online: each player on their own device. Online, your keys are A S D F.</li>
           <li>Shared keyboard: Blue uses A S D F, Red uses H J K L (swords, archers, breakers, cannon).</li>
@@ -77,6 +80,6 @@
   </div>
 
   <script src="vendor/peerjs.min.js"></script>
-  <script type="module" src="js/main.js?v=7"></script>
+  <script type="module" src="js/main.js?v=8"></script>
 </body>
 </html>

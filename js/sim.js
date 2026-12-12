@@ -1,10 +1,14 @@
 // Pure game rules: no DOM, no 3D, so it can be tested in Node.
-import { COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, SUDDEN_DEATH, BUILD, UNITS, BALL, KEEP } from './config.js?v=7';
+import {
+  COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, SUDDEN_DEATH, BUILD, UNITS, BALL, KEEP,
+  LAYOUTS, MOVE, HILL_RANGE, BRIDGE_HP, NODE_RADIUS, NODE_INCOME, NODE_RATE, NODE_RATE_MORE, TWISTS, BOUNTY,
+} from './config.js?v=8';
 
 export const idx = (x, z) => z * COLS + x;
 
-export function createGame() {
-  return {
+// Without a seed the field is flat and has no twist (used by tests); the game always passes one.
+export function createGame(seed) {
+  const g = {
     teams: [0, 1].map((t) => ({
       gold: START_GOLD,
       balls: 0,
@@ -13,6 +17,13 @@ export function createGame() {
       treasure: { ...doorSpot(t), carrier: null, dropped: 0 },
     })),
     grid: new Array(COLS * ROWS).fill(null),
+    terrain: new Array(COLS * ROWS).fill(null), // null, or { kind: 'deep' | 'ford' | 'bridge' | 'hill' | 'forest', hp? }
+    nodes: [],                                   // neutral mines: { x, z, p } with p from -1 (Blue holds it) to 1 (Red)
+    bridges: [],                                 // cell numbers of the bridges, in a fixed order
+    seed: null,
+    layout: null,
+    twist: null,
+    terrainVersion: 0,
     units: [],
     projectiles: [],
     events: [],
@@ -23,6 +34,109 @@ export function createGame() {
     time: 0,
     gridVersion: 0,
   };
+  if (seed !== undefined) {
+    generate(g, seed);
+    if (g.twist === 'bounty') for (const t of g.teams) t.gold += BOUNTY;
+  }
+  return g;
+}
+
+// ---------- terrain and twist, generated from one number so both browsers agree ----------
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const mirrorX = (x) => COLS - 1 - x;
+const cellAt = (g, x, z) => (x < 0 || z < 0 || x >= COLS || z >= ROWS ? null : g.terrain[idx(x, z)]);
+
+function generate(g, seed) {
+  const rnd = mulberry32(seed);
+  const int = (n) => Math.floor(rnd() * n);
+  g.seed = seed >>> 0;
+  g.layout = int(LAYOUTS.length);
+  g.twist = TWISTS[int(TWISTS.length)].id;
+  // Everything is made for the left half (columns 0 to 16) and mirrored, so neither side has the better ground.
+  const set = (x, z, cell) => {
+    g.terrain[idx(x, z)] = cell;
+    g.terrain[idx(mirrorX(x), z)] = cell && { ...cell };
+  };
+  const node = (x, z) => g.nodes.push({ x, z, p: 0 });
+  const middle = (x) => x >= ZONE && x < COLS - ZONE;
+
+  if (g.layout === 0) {
+    // a river down the middle, two bridges and one slow ford that always stays open
+    for (let z = 0; z < ROWS; z++) set(16, z, { kind: 'deep' });
+    for (const z of [2 + int(3), 8 + int(3)]) set(16, z, { kind: 'bridge', hp: BRIDGE_HP });
+    set(16, 5 + int(3), { kind: 'ford' });
+    for (let k = 0; k < 3; k++) {
+      const cx = 12 + int(3);
+      const cz = int(ROWS);
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        const x = cx + dx;
+        const z = cz + dz;
+        if (middle(x) && x < 16 && z >= 0 && z < ROWS && rnd() < 0.6) set(x, z, { kind: 'forest' });
+      }
+    }
+    const z = 2 + int(9);
+    set(14, z, null);
+    node(14.5, z + 0.5);
+    node(COLS - 14.5, z + 0.5);
+  } else if (g.layout === 1) {
+    // a plateau of slow hills with the richest mine on top
+    for (let x = ZONE; x <= 16; x++) for (let z = 0; z < ROWS; z++) {
+      const dx = (x + 0.5 - COLS / 2) / 4.7;
+      const dz = (z + 0.5 - ROWS / 2) / 5.8;
+      if (dx * dx + dz * dz < 1) set(x, z, { kind: 'hill' });
+      else if ((z <= 2 || z >= ROWS - 3) && x >= 13 && rnd() < 0.5) set(x, z, { kind: 'forest' });
+    }
+    node(COLS / 2, ROWS / 2);
+    const z = rnd() < 0.5 ? 1 + int(2) : ROWS - 2 - int(2);
+    set(13, z, null);
+    node(13.5, z + 0.5);
+    node(COLS - 13.5, z + 0.5);
+  } else {
+    // thick forest with two open roads and a clearing in the middle
+    const roads = [1 + int(4), 8 + int(4)];
+    for (let x = 13; x <= 16; x++) for (let z = 0; z < ROWS; z++) {
+      if (!roads.includes(z) && rnd() < 0.75) set(x, z, { kind: 'forest' });
+    }
+    for (let x = 15; x <= 16; x++) for (let z = 5; z <= 7; z++) set(x, z, null);
+    node(COLS / 2, ROWS / 2);
+    node(14.5, roads[int(2)] + 0.5);
+    g.nodes.push({ x: COLS - g.nodes[1].x, z: g.nodes[1].z, p: 0 });
+  }
+  g.terrain.forEach((c, i) => c?.kind === 'bridge' && g.bridges.push(i));
+}
+
+export const nodeOwner = (n) => (n.p <= -1 ? 0 : n.p >= 1 ? 1 : -1);
+
+// What things cost in this round (a twist can change the price of blocks).
+export function price(g, kind) {
+  const base = kind === 'ball' ? BALL.cost : BUILD[kind] ? BUILD[kind].cost : UNITS[kind].cost;
+  if (kind === 'wood' && g.twist === 'timber') return Math.round(base / 2);
+  if (kind === 'stone' && g.twist === 'masons') return Math.round(base * 0.6);
+  return base;
+}
+
+// How fast a soldier moves on the ground where it stands.
+export function moveFactor(g, x, z) {
+  const t = cellAt(g, Math.floor(x), Math.floor(z));
+  return (t ? MOVE[t.kind] ?? 1 : 1) * (g.twist === 'march' ? 1.25 : 1);
+}
+
+function rangeOf(g, u) {
+  const def = UNITS[u.kind];
+  if (u.kind !== 'archer') return def.range;
+  const hill = cellAt(g, Math.floor(u.x), Math.floor(u.z))?.kind === 'hill';
+  return def.range * (g.twist === 'fog' ? 0.6 : 1) + (hill ? HILL_RANGE : 0);
 }
 
 export const inKeep = (t, x, z) => x >= KEEP[t].x && x < KEEP[t].x + 3 && z >= KEEP[t].z && z < KEEP[t].z + 3;
@@ -49,7 +163,8 @@ export function place(g, t, kind, x, z) {
 
   if (BUILD[kind]) {
     const def = BUILD[kind];
-    if (team.gold < def.cost) return false;
+    const cost = price(g, kind);
+    if (team.gold < cost) return false;
     if (cell) {
       if (cell.team !== t || cell.kind === 'mine' || kind === 'mine' || cell.level >= MAX_LEVEL) return false;
       cell.level++;
@@ -61,7 +176,7 @@ export function place(g, t, kind, x, z) {
       if (kind === 'mine' && guard) return false;
       g.grid[idx(x, z)] = { kind, team: t, level: 1, hp: def.hp, max: def.hp, layers: [kind] };
     }
-    team.gold -= def.cost;
+    team.gold -= cost;
     if (guard) guard.y = g.grid[idx(x, z)].level;
     g.gridVersion++;
     return true;
@@ -69,10 +184,10 @@ export function place(g, t, kind, x, z) {
 
   // guards: 'sword' or 'archer' standing on the ground or (archers) on blocks
   if (kind !== 'sword' && kind !== 'archer') return false;
-  if (guard || team.gold < UNITS[kind].cost) return false;
+  if (guard || team.gold < price(g, kind)) return false;
   if (cell && (kind !== 'archer' || cell.kind === 'mine')) return false;
   if (g.units.filter((u) => u.team === t).length >= MAX_UNITS) return false;
-  team.gold -= UNITS[kind].cost;
+  team.gold -= price(g, kind);
   const u = spawn(g, t, kind, x + 0.5, z + 0.5, true);
   u.y = cell ? cell.level : 0;
   return true;
@@ -82,14 +197,14 @@ export function remove(g, t, x, z) {
   if (g.phase !== 'build' || !inZone(t, x, z)) return false;
   const gi = g.units.findIndex((u) => u.team === t && u.guard && Math.floor(u.x) === x && Math.floor(u.z) === z);
   if (gi >= 0) {
-    g.teams[t].gold += UNITS[g.units[gi].kind].cost;
+    g.teams[t].gold += price(g, g.units[gi].kind);
     g.units.splice(gi, 1);
     return true;
   }
   const cell = g.grid[idx(x, z)];
   if (!cell || cell.team !== t) return false;
   const kind = cell.layers.pop();
-  g.teams[t].gold += BUILD[kind].cost;
+  g.teams[t].gold += price(g, kind);
   cell.level--;
   cell.hp -= BUILD[kind].hp;
   cell.max -= BUILD[kind].hp;
@@ -103,7 +218,7 @@ export function remove(g, t, x, z) {
 export function stock(g, t, kind, amount) {
   if (g.phase !== 'build') return false;
   const team = g.teams[t];
-  const cost = kind === 'ball' ? BALL.cost : UNITS[kind].cost;
+  const cost = price(g, kind);
   const have = kind === 'ball' ? team.balls : team.reserve[kind];
   if (amount > 0 && team.gold < cost) return false;
   if (amount < 0 && have < 1) return false;
@@ -182,7 +297,7 @@ function separate(g) {
 function nudge(g, u, dx, dz) {
   const x = Math.floor(u.x + dx);
   const z = Math.floor(u.z + dz);
-  if (x < 0 || z < 0 || x >= COLS || z >= ROWS || g.grid[idx(x, z)] || inKeep(0, x, z) || inKeep(1, x, z)) return;
+  if (x < 0 || z < 0 || x >= COLS || z >= ROWS || g.grid[idx(x, z)] || cellAt(g, x, z)?.kind === 'deep' || inKeep(0, x, z) || inKeep(1, x, z)) return;
   u.x += dx;
   u.z += dz;
 }
@@ -202,7 +317,7 @@ export function deploy(g, t, kind) {
   if (g.phase !== 'battle' || alive(g, t) >= MAX_UNITS) return false;
   const team = g.teams[t];
   if (team.reserve[kind] > 0) team.reserve[kind]--;
-  else if (team.gold >= UNITS[kind].cost) team.gold -= UNITS[kind].cost;
+  else if (team.gold >= price(g, kind)) team.gold -= price(g, kind);
   else return false;
   const x = t === 0 ? KEEP[0].x + 3.4 : KEEP[1].x - 0.4;
   const z = KEEP[t].z + 0.5 + (g.nextId % 3);
@@ -228,7 +343,7 @@ export function fire(g, t, yaw, pitch) {
   const team = g.teams[t];
   if (g.phase !== 'battle' || team.reload > 0) return false;
   if (team.balls > 0) team.balls--;
-  else if (team.gold >= BALL.cost) team.gold -= BALL.cost;
+  else if (team.gold >= price(g, 'ball')) team.gold -= price(g, 'ball');
   else return false;
   team.reload = BALL.reload;
   g.projectiles.push({ id: g.nextShot++, type: 'ball', team: t, ...cannonMuzzle(t), ...ballVelocity(yaw, pitch) });
@@ -258,9 +373,17 @@ function explode(g, p) {
   const r = BALL.radius;
   for (let z = Math.floor(p.z - r); z <= Math.floor(p.z + r); z++) {
     for (let x = Math.floor(p.x - r); x <= Math.floor(p.x + r); x++) {
-      if (x < 0 || z < 0 || x >= COLS || z >= ROWS || !g.grid[idx(x, z)]) continue;
+      if (x < 0 || z < 0 || x >= COLS || z >= ROWS) continue;
       const d = Math.hypot(x + 0.5 - p.x, z + 0.5 - p.z);
-      if (d < r) damageCell(g, idx(x, z), BALL.damage * (1 - d / (r * 1.3)));
+      if (d >= r) continue;
+      const hit = BALL.damage * (1 - d / (r * 1.3));
+      if (g.grid[idx(x, z)]) damageCell(g, idx(x, z), hit);
+      const t = g.terrain[idx(x, z)];
+      if (t?.kind === 'bridge' && p.y < 1.2 && (t.hp -= hit) <= 0) {
+        g.terrain[idx(x, z)] = { kind: 'ford' };
+        g.terrainVersion++;
+        g.events.push({ type: 'break', x: x + 0.5, y: 0.3, z: z + 0.5, kind: 'bridge' });
+      }
     }
   }
   for (const u of g.units) {
@@ -316,9 +439,11 @@ export function nextStep(g, u, goal) {
       if (nx < 0 || nz < 0 || nx >= COLS || nz >= ROWS) continue;
       if (inKeep(0, nx, nz) || inKeep(1, nx, nz)) continue; // keeps are solid
       const j = idx(nx, nz);
+      const ground = g.terrain[j];
+      if (ground?.kind === 'deep') continue; // only bridges and fords cross a river
       const cell = g.grid[j];
       const breakCost = cell && cell.team !== u.team ? (cell.hp / def.siege) * def.cooldown * def.speed : 0;
-      const nd = d + 1 + breakCost;
+      const nd = d + 1 / (ground ? MOVE[ground.kind] ?? 1 : 1) + breakCost;
       if (nd < dist[j]) {
         dist[j] = nd;
         prev[j] = i;
@@ -378,10 +503,39 @@ function walk(g, u, goal, dt) {
   const dz = to.z - u.z;
   const d = Math.hypot(dx, dz);
   if (d < 0.01) return;
-  const move = Math.min(d, def.speed * (u.carrying ? 0.7 : 1) * dt);
+  const move = Math.min(d, def.speed * (u.carrying ? 0.7 : 1) * moveFactor(g, u.x, u.z) * dt);
   u.x += (dx / d) * move;
   u.z += (dz / d) * move;
   u.face = Math.atan2(dx, dz);
+}
+
+// The nearest neutral mine that is not ours and not too far away.
+function wantedMine(g, u) {
+  let best = null;
+  let bestD = 20;
+  for (const n of g.nodes) {
+    if (nodeOwner(n) === u.team) continue;
+    const d = Math.hypot(n.x - u.x, n.z - u.z);
+    if (d < bestD) {
+      best = n;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+// A mine is captured by whoever stands next to it alone; with soldiers of both sides nothing happens.
+function updateMines(g, dt) {
+  for (const n of g.nodes) {
+    const near = [0, 0];
+    for (const u of g.units) if (u.hp > 0 && Math.hypot(u.x - n.x, u.z - n.z) <= NODE_RADIUS) near[u.team]++;
+    if (!near[0] === !near[1]) continue;
+    const t = near[1] ? 1 : 0;
+    const before = nodeOwner(n);
+    n.p = Math.max(-1, Math.min(1, n.p + (t ? 1 : -1) * (NODE_RATE + NODE_RATE_MORE * Math.min(near[t], 3)) * dt));
+    const after = nodeOwner(n);
+    if (after !== before && after >= 0) g.events.push({ type: 'capture', team: after, x: n.x, y: 1, z: n.z });
+  }
 }
 
 function think(g, u, dt) {
@@ -390,7 +544,7 @@ function think(g, u, dt) {
 
   if (u.guard) {
     const up = u.y > 0;
-    const range = u.kind === 'archer' ? def.range + u.y * 1.2 : 4.5;
+    const range = u.kind === 'archer' ? rangeOf(g, u) + u.y * 1.2 : 4.5;
     const enemy = nearestEnemy(g, u, range);
     if (enemy) {
       const d = Math.hypot(enemy.x - u.x, enemy.z - u.z);
@@ -406,12 +560,21 @@ function think(g, u, dt) {
   const prize = g.teams[1 - u.team].treasure;
 
   if (!u.carrying) {
-    const enemy = nearestEnemy(g, u, u.kind === 'archer' ? def.range : 1.6);
+    const reach = rangeOf(g, u);
+    const enemy = nearestEnemy(g, u, u.kind === 'archer' ? reach : 1.6);
     if (enemy && u.kind !== 'breaker') {
-      if (Math.hypot(enemy.x - u.x, enemy.z - u.z) <= def.range) {
+      if (Math.hypot(enemy.x - u.x, enemy.z - u.z) <= reach) {
         if (u.cd <= 0) attack(g, u, enemy);
       } else walk(g, u, enemy, dt);
       return;
+    }
+    // Archers first take the neutral mines they pass, then escort the others.
+    if (u.kind === 'archer') {
+      const mine = wantedMine(g, u);
+      if (mine) {
+        if (Math.hypot(mine.x - u.x, mine.z - u.z) > NODE_RADIUS * 0.5) walk(g, u, mine, dt);
+        return;
+      }
     }
   }
 
@@ -492,7 +655,8 @@ function updateProjectiles(g, dt) {
 
 export function income(g, t) {
   const mines = g.grid.filter((c) => c && c.team === t && c.kind === 'mine').length;
-  return (BASE_INCOME + mines * MINE_INCOME) * (suddenDeath(g) ? 3 : 1);
+  const held = g.nodes.filter((n) => nodeOwner(n) === t).length;
+  return (BASE_INCOME + mines * MINE_INCOME + held * NODE_INCOME * (g.twist === 'goldrush' ? 2 : 1)) * (suddenDeath(g) ? 3 : 1);
 }
 
 export function step(g, dt) {
@@ -517,6 +681,7 @@ export function step(g, dt) {
     }
   }
   separate(g);
+  updateMines(g, dt);
   updateProjectiles(g, dt);
   g.units = g.units.filter((u) => u.hp > 0);
   updateTreasure(g, 0, dt);

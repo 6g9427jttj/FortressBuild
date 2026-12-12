@@ -1,7 +1,7 @@
 // The world around the battlefield: sky, hills, forests, rocks, tents and clouds.
 import * as THREE from '../vendor/three.module.min.js';
-import { COLS, ROWS } from './config.js?v=7';
-import { box, tube, blob, build, seeded, canvasTexture, grassTexture } from './models.js?v=7';
+import { COLS, ROWS } from './config.js?v=8';
+import { box, tube, blob, build, seeded, canvasTexture, grassTexture } from './models.js?v=8';
 
 export function createScenery(scene) {
   const rnd = seeded(42);

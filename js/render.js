@@ -1,10 +1,10 @@
 // Everything 3D: scene, cameras and keeping meshes in step with the game state.
 import * as THREE from '../vendor/three.module.min.js';
-import { COLS, ROWS, ZONE, KEEP, UNITS } from './config.js?v=7';
-import { idx, cannonMuzzle, ballVelocity } from './sim.js?v=7';
-import { BALL } from './config.js?v=7';
-import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture } from './models.js?v=7';
-import { createScenery } from './scenery.js?v=7';
+import { COLS, ROWS, ZONE, KEEP, UNITS, NODE_RADIUS, BRIDGE_HP } from './config.js?v=8';
+import { idx, cannonMuzzle, ballVelocity, nodeOwner } from './sim.js?v=8';
+import { BALL } from './config.js?v=8';
+import { TEAM, unitModel, keepModel, cannonModel, chestModel, mineTop, woodTexture, brickTexture, grassTexture, box as partBox, tube, blob, build, seeded } from './models.js?v=8';
+import { createScenery } from './scenery.js?v=8';
 
 export function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -58,6 +58,87 @@ export function createRenderer(canvas) {
   const lineGeo = new THREE.BufferGeometry();
   lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
   scene.add(new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12 })));
+
+  // ---------- terrain generated for this round, and the neutral mines ----------
+  const LIFT = { hill: 0.4, bridge: 0.16 }; // how high a soldier stands above the flat ground
+  const liftAt = (g, x, z) => LIFT[g.terrain[idx(Math.max(0, Math.min(COLS - 1, Math.floor(x))), Math.max(0, Math.min(ROWS - 1, Math.floor(z))))]?.kind] ?? 0;
+  const terrainGroup = new THREE.Group();
+  scene.add(terrainGroup);
+  let terrainSig = '';
+  let mineViews = [];
+  const disc = new THREE.CircleGeometry(NODE_RADIUS, 40);
+  const ring = new THREE.RingGeometry(NODE_RADIUS - 0.12, NODE_RADIUS, 40);
+  const flagGeo = new THREE.PlaneGeometry(0.5, 0.3);
+  const flagColor = new THREE.Color();
+
+  function syncTerrain(g) {
+    const sig = `${g.seed}:${g.terrainVersion}`;
+    if (sig === terrainSig) return;
+    terrainSig = sig;
+    for (const m of terrainGroup.children) m.geometry?.dispose();
+    for (const v of mineViews) for (const m of [v.disc.material, v.ring.material, v.flag.material]) m.dispose();
+    terrainGroup.clear();
+    mineViews = [];
+    const parts = [];
+    g.terrain.forEach((c, i) => {
+      if (!c) return;
+      const x = (i % COLS) + 0.5;
+      const z = Math.floor(i / COLS) + 0.5;
+      const rnd = seeded(i * 31 + 7);
+      if (c.kind === 'deep') parts.push(partBox(rnd() < 0.5 ? 0x2f78c4 : 0x3585d3, 1, 0.07, 1, x, 0.035, z));
+      else if (c.kind === 'ford') {
+        parts.push(partBox(0x73b6cf, 1, 0.05, 1, x, 0.025, z));
+        for (let k = 0; k < 3; k++) parts.push(blob(0xcdb98a, 0.1, 0.05, 0.1, x + (rnd() - 0.5) * 0.7, 0.06, z + (rnd() - 0.5) * 0.7));
+      } else if (c.kind === 'bridge') {
+        const wood = c.hp < BRIDGE_HP / 2 ? 0x6d5638 : 0x9a6b3c;
+        parts.push(partBox(wood, 1, 0.12, 1, x, 0.1, z), partBox(0x5a3a1e, 1, 0.25, 0.08, x, 0.22, z - 0.46), partBox(0x5a3a1e, 1, 0.25, 0.08, x, 0.22, z + 0.46));
+        for (const d of [-0.3, 0, 0.3]) parts.push(partBox(0x7a5230, 0.06, 0.14, 0.9, x + d, 0.11, z));
+      } else if (c.kind === 'hill') {
+        const h = 0.38 + rnd() * 0.08;
+        parts.push(tube(rnd() < 0.5 ? 0x86a653 : 0x7b9a4a, 0.6, 0.8, h, x, h / 2, z, 8));
+      } else if (c.kind === 'forest') {
+        for (let k = 0; k < 2; k++) {
+          const tx = x + (rnd() - 0.5) * 0.55;
+          const tz = z + (rnd() - 0.5) * 0.55;
+          const size = 0.8 + rnd() * 0.5;
+          parts.push(tube(0x6b4a2b, 0.07, 0.09, 0.45, tx, 0.22, tz, 6), tube(0x2f6b35, 0, 0.38 * size, 1.0 * size, tx, 0.45 + 0.5 * size, tz, 7), tube(0x3f8a45, 0, 0.3 * size, 0.7 * size, tx, 0.45 + 1.0 * size, tz, 7));
+        }
+      }
+    });
+    if (parts.length) terrainGroup.add(build(parts));
+    for (const n of g.nodes) {
+      const y = liftAt(g, n.x, n.z);
+      const pile = [partBox(0x33291f, 0.9, 0.5, 0.9, 0, 0.25, 0), partBox(0x5a3a1e, 0.06, 1.5, 0.06, 0.38, 0.75, 0.38)];
+      const rndPile = seeded(5);
+      for (let k = 0; k < 8; k++) pile.push(blob(k % 3 ? 0xffd54a : 0xffb81f, 0.16, 0.14, 0.16, (rndPile() - 0.5) * 0.6, 0.55 + rndPile() * 0.08, (rndPile() - 0.5) * 0.6));
+      const body = build(pile);
+      body.position.set(n.x, y, n.z);
+      const area = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.28, depthWrite: false }));
+      const edge = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }));
+      const flag = new THREE.Mesh(flagGeo, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }));
+      for (const m of [area, edge]) {
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(n.x, y + 0.09, n.z);
+        m.renderOrder = 1;
+      }
+      flag.position.set(n.x + 0.38 + 0.25, y + 1.35, n.z + 0.38);
+      terrainGroup.add(body, area, edge, flag);
+      mineViews.push({ disc: area, ring: edge, flag });
+    }
+  }
+
+  // colour of each mine: grey while nobody holds it, tinted by how far a team has come
+  function drawMines(g) {
+    g.nodes.forEach((n, i) => {
+      const v = mineViews[i];
+      if (!v) return;
+      const owner = nodeOwner(n);
+      flagColor.set(TEAM[n.p < 0 ? 0 : 1]);
+      v.disc.material.color.set(0xd8d8d8).lerp(flagColor, Math.abs(n.p));
+      v.ring.material.color.set(owner < 0 ? 0xffffff : TEAM[owner]);
+      v.flag.material.color.set(owner < 0 ? 0xcfcfcf : TEAM[owner]);
+    });
+  }
 
   // keeps with rooftop cannons
   const keeps = [0, 1].map((t) => {
@@ -136,10 +217,10 @@ export function createRenderer(canvas) {
   // Smooth movement, walking legs, turning and a lunge when the unit strikes.
   // The game steps less often than the screen redraws, so the mesh glides after the unit.
   const target = new THREE.Vector3();
-  function animate(m, u, dt) {
+  function animate(m, u, dt, lift) {
     const a = m.userData;
     const { x, z } = m.position;
-    m.position.lerp(target.set(u.x, u.y, u.z), 1 - Math.exp(-dt * 18));
+    m.position.lerp(target.set(u.x, u.y + lift, u.z), 1 - Math.exp(-dt * 18));
     const moved = Math.hypot(m.position.x - x, m.position.z - z);
     const walking = dt > 0 && moved / dt > 0.25;
     if (walking) a.phase += moved * 7; // distance based, so feet match the ground speed
@@ -234,7 +315,8 @@ export function createRenderer(canvas) {
       spray(e, 0xffd54a, 10, 4, 1, 9, 0.5);
       spray(e, 0x77716a, 14, 1.6, 2.6, -0.6, 1.3); // smoke rises
       shake = 0.35;
-    } else if (e.type === 'break') spray(e, 0x9b7a52, 16, 3, 1.2, 9, 0.8);
+    } else if (e.type === 'break') spray(e, e.kind === 'bridge' ? 0x6fb7e0 : 0x9b7a52, 16, 3, 1.2, 9, 0.8);
+    else if (e.type === 'capture') spray(e, TEAM[e.team] ?? 0xffffff, 18, 3.5, 1, 6, 1);
     else spray(e, 0xffffff, 3, 2.5, 0.6, 9, 0.5);
   }
 
@@ -303,6 +385,7 @@ export function createRenderer(canvas) {
 
   function reset() {
     signature = '';
+    terrainSig = '';
     for (const m of unitMeshes.values()) scene.remove(m);
     unitMeshes.clear();
     for (const m of shots.values()) scene.remove(m);
@@ -311,6 +394,8 @@ export function createRenderer(canvas) {
 
   // hidden: team whose build is secret right now; aim: {team, yaw, pitch} in first person
   function draw(g, dt, { hidden = -1, aim = null } = {}) {
+    syncTerrain(g);
+    drawMines(g);
     syncBlocks(g, hidden);
 
     const seen = new Set();
@@ -319,7 +404,7 @@ export function createRenderer(canvas) {
       let m = unitMeshes.get(u.id);
       if (!m) unitMeshes.set(u.id, (m = makeUnit(u)));
       seen.add(u.id);
-      animate(m, u, dt);
+      animate(m, u, dt, liftAt(g, u.x, u.z));
       healthBar(m, u);
     }
     for (const [id, m] of unitMeshes) {
@@ -373,7 +458,7 @@ export function createRenderer(canvas) {
     });
     if (g.phase !== 'build') cursor.visible = false;
 
-    for (const e of g.events) if (e.type === 'boom' || e.type === 'break' || e.type === 'hit') burst(e);
+    for (const e of g.events) if (e.type === 'boom' || e.type === 'break' || e.type === 'hit' || e.type === 'capture') burst(e);
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.userData.v.y -= p.userData.gravity * dt;
