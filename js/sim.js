@@ -1,8 +1,8 @@
 // Pure game rules: no DOM, no 3D, so it can be tested in Node.
 import {
   COLS, ROWS, ZONE, START_GOLD, BASE_INCOME, MINE_INCOME, MAX_LEVEL, MAX_UNITS, TIME_LIMIT, SUDDEN_DEATH, BUILD, UNITS, BALL, KEEP,
-  LAYOUTS, MOVE, HILL_RANGE, BRIDGE_HP, NODE_RADIUS, NODE_INCOME, NODE_RATE, NODE_RATE_MORE, TWISTS, BOUNTY,
-} from './config.js?v=8';
+  LAYOUTS, MOVE, HILL_RANGE, BRIDGE_HP, NODE_RADIUS, NODE_INCOME, NODE_RATE, NODE_RATE_MORE, TWISTS, BOUNTY, TIMBER_PRICE, MASON_PRICE, FOG_RANGE, MARCH_SPEED, ARROW_SPEED,
+} from './config.js?v=9';
 
 export const idx = (x, z) => z * COLS + x;
 
@@ -111,7 +111,7 @@ function generate(g, seed) {
     for (let x = 15; x <= 16; x++) for (let z = 5; z <= 7; z++) set(x, z, null);
     node(COLS / 2, ROWS / 2);
     node(14.5, roads[int(2)] + 0.5);
-    g.nodes.push({ x: COLS - g.nodes[1].x, z: g.nodes[1].z, p: 0 });
+    node(COLS - g.nodes[1].x, g.nodes[1].z);
   }
   g.terrain.forEach((c, i) => c?.kind === 'bridge' && g.bridges.push(i));
 }
@@ -121,22 +121,22 @@ export const nodeOwner = (n) => (n.p <= -1 ? 0 : n.p >= 1 ? 1 : -1);
 // What things cost in this round (a twist can change the price of blocks).
 export function price(g, kind) {
   const base = kind === 'ball' ? BALL.cost : BUILD[kind] ? BUILD[kind].cost : UNITS[kind].cost;
-  if (kind === 'wood' && g.twist === 'timber') return Math.round(base / 2);
-  if (kind === 'stone' && g.twist === 'masons') return Math.round(base * 0.6);
+  if (kind === 'wood' && g.twist === 'timber') return Math.round(base * TIMBER_PRICE);
+  if (kind === 'stone' && g.twist === 'masons') return Math.round(base * MASON_PRICE);
   return base;
 }
 
 // How fast a soldier moves on the ground where it stands.
 export function moveFactor(g, x, z) {
   const t = cellAt(g, Math.floor(x), Math.floor(z));
-  return (t ? MOVE[t.kind] ?? 1 : 1) * (g.twist === 'march' ? 1.25 : 1);
+  return (t ? MOVE[t.kind] ?? 1 : 1) * (g.twist === 'march' ? MARCH_SPEED : 1);
 }
 
 function rangeOf(g, u) {
   const def = UNITS[u.kind];
   if (u.kind !== 'archer') return def.range;
   const hill = cellAt(g, Math.floor(u.x), Math.floor(u.z))?.kind === 'hill';
-  return def.range * (g.twist === 'fog' ? 0.6 : 1) + (hill ? HILL_RANGE : 0);
+  return def.range * (g.twist === 'fog' ? FOG_RANGE : 1) + (hill ? HILL_RANGE : 0);
 }
 
 export const inKeep = (t, x, z) => x >= KEEP[t].x && x < KEEP[t].x + 3 && z >= KEEP[t].z && z < KEEP[t].z + 3;
@@ -148,7 +148,7 @@ export function inZone(t, x, z) {
 
 // The cell in front of the keep door: the treasure stands here.
 export const doorCell = (t) => ({ x: t === 0 ? KEEP[0].x + 3 : KEEP[1].x - 1, z: KEEP[t].z + 1 });
-export const doorSpot = (t) => ({ x: doorCell(t).x + 0.5, z: doorCell(t).z + 0.5 });
+const doorSpot = (t) => ({ x: doorCell(t).x + 0.5, z: doorCell(t).z + 0.5 });
 
 export const canBuildAt = (t, x, z) =>
   inZone(t, x, z) && !inKeep(t, x, z) && !(x === doorCell(t).x && z === doorCell(t).z);
@@ -393,7 +393,7 @@ function explode(g, p) {
 
 // Cheapest route to a goal. Enemy blocks are passable at a price (the time to break them);
 // own blocks and own keep are gates. Returns the next cell to step into.
-export function nextStep(g, u, goal) {
+function nextStep(g, u, goal) {
   const start = idx(Math.floor(u.x), Math.floor(u.z));
   const end = idx(Math.floor(goal.x), Math.floor(goal.z));
   if (start === end) return null;
@@ -627,7 +627,7 @@ function updateProjectiles(g, dt) {
       const dy = target.y + 0.6 - p.y;
       const dz = target.z - p.z;
       const d = Math.hypot(dx, dy, dz);
-      const step = 11 * dt;
+      const step = ARROW_SPEED * dt;
       p.dir = { x: dx, y: dy, z: dz };
       if (d <= step) target.hp -= p.damage;
       else {

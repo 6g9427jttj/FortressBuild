@@ -1,6 +1,6 @@
 // What the two browsers say to each other. No DOM or network code, so it can be tested.
 // The host runs the game: it receives commands and sends the state of the match.
-import { BUILD, UNITS } from './config.js?v=8';
+import { BUILD, UNITS, AIM } from './config.js?v=9';
 
 export const PROTOCOL = 2; // raise when messages change
 export const KINDS = ['sword', 'archer', 'breaker'];
@@ -37,7 +37,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export function parseCommand(msg) {
   if (msg?.type === 'deploy' && KINDS.includes(msg.kind)) return { type: 'deploy', kind: msg.kind };
   if (msg?.type === 'fire' && Number.isFinite(msg.yaw) && Number.isFinite(msg.pitch)) {
-    return { type: 'fire', yaw: clamp(msg.yaw, Math.PI - 0.6, Math.PI + 0.6), pitch: clamp(msg.pitch, -0.15, 0.9) };
+    return { type: 'fire', yaw: clamp(msg.yaw, Math.PI - AIM.yaw, Math.PI + AIM.yaw), pitch: clamp(msg.pitch, AIM.pitchMin, AIM.pitchMax) };
   }
   return null;
 }

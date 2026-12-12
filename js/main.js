@@ -1,11 +1,11 @@
 // Screens, input and the game loop.
-import * as sim from './sim.js?v=8';
-import { createAI, aiBuild, LEVELS } from './ai.js?v=8';
-import { createOnline } from './online.js?v=8';
-import { readCode, makeSeed } from './protocol.js?v=8';
-import * as audio from './audio.js?v=8';
-import { createRenderer } from './render.js?v=8';
-import { BUILD, UNITS, BALL, TIME_LIMIT, SUDDEN_DEATH, LAYOUTS, TWISTS } from './config.js?v=8';
+import * as sim from './sim.js?v=9';
+import { createAI, aiBuild, LEVELS } from './ai.js?v=9';
+import { createOnline } from './online.js?v=9';
+import { readCode, makeSeed, KINDS } from './protocol.js?v=9';
+import * as audio from './audio.js?v=9';
+import { createRenderer } from './render.js?v=9';
+import { BUILD, UNITS, BALL, TIME_LIMIT, SUDDEN_DEATH, LAYOUTS, TWISTS, MAX_LEVEL, AIM } from './config.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 const NAMES = ['Blue', 'Red'];
@@ -36,7 +36,7 @@ const store = {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
   },
 };
-let level = ['easy', 'normal', 'hard'].includes(store.get('fb-level')) ? store.get('fb-level') : 'normal';
+let level = Object.hasOwn(LEVELS, store.get('fb-level')) ? store.get('fb-level') : 'normal';
 window.addEventListener('pointerdown', audio.unlock, true);
 window.addEventListener('keydown', audio.unlock, true);
 view3d.view('field');
@@ -202,7 +202,6 @@ const AIM_KEYS = [
   { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', fire: ['KeyF', 'Space'], leave: ['KeyQ'], hint: 'A/D turn · W/S up and down · F fire · Q leave' },
   { left: 'KeyH', right: 'KeyL', up: 'KeyK', down: 'KeyJ', fire: ['Enter'], leave: ['Backspace'], hint: 'H/L turn · K/J up and down · Enter fire · Backspace leave' },
 ];
-const KINDS = ['sword', 'archer', 'breaker'];
 const keyName = (code) => code.replace('Key', '');
 const hasKeyboard = window.matchMedia('(any-pointer: fine)').matches;
 const held = new Set();
@@ -278,8 +277,8 @@ function leaveCannon() {
 
 function turnCannon(dyaw, dpitch) {
   const base = aim.team === 0 ? 0 : Math.PI;
-  aim.yaw = base + Math.max(-0.6, Math.min(0.6, aim.yaw - base + dyaw));
-  aim.pitch = Math.max(-0.15, Math.min(0.9, aim.pitch + dpitch));
+  aim.yaw = base + Math.max(-AIM.yaw, Math.min(AIM.yaw, aim.yaw - base + dyaw));
+  aim.pitch = Math.max(AIM.pitchMin, Math.min(AIM.pitchMax, aim.pitch + dpitch));
 }
 
 function shoot() {
@@ -340,7 +339,7 @@ function canPlace(cell) {
   if (tool === 'sword') return !c && !guard;
   if (tool === 'archer') return !guard && c?.kind !== 'mine';
   if (tool === 'mine') return !c && !guard;
-  return !c || (c.kind !== 'mine' && c.level < 3);
+  return !c || (c.kind !== 'mine' && c.level < MAX_LEVEL);
 }
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse') return;

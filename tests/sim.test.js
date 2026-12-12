@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as sim from '../js/sim.js';
 import { aiBuild, createAI, aimAt } from '../js/ai.js';
-import { START_GOLD, KEEP, UNITS } from '../js/config.js';
+import { START_GOLD, KEEP } from '../js/config.js';
 
 const run = (g, seconds, each) => {
   for (let i = 0; i < seconds * 20 && g.phase === 'battle'; i++) {

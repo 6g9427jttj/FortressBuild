@@ -40,12 +40,19 @@ export const NODE_RATE = 0.08;     // capture progress per second, plus NODE_RAT
 export const NODE_RATE_MORE = 0.04;
 
 // One twist is drawn for every round, so both players know it while building.
+export const BOUNTY = 200;        // twist: extra starting gold
+export const TIMBER_PRICE = 0.5;  // twist: wood price factor
+export const MASON_PRICE = 0.6;   // twist: stone price factor
+export const FOG_RANGE = 0.6;     // twist: archer range factor
+export const MARCH_SPEED = 1.25;  // twist: unit speed factor
+export const ARROW_SPEED = 11;    // cells per second
+export const AIM = { yaw: 0.6, pitchMin: -0.15, pitchMax: 0.9 }; // cannon aim limits
+const pct = (f) => Math.round(Math.abs(1 - f) * 100);
 export const TWISTS = [
-  { id: 'bounty', name: 'Royal bounty', text: 'Both sides start with 200 extra gold.' },
-  { id: 'timber', name: 'Timber sale', text: 'Wood blocks cost half.' },
-  { id: 'masons', name: "Masons' guild", text: 'Stone blocks are 40% cheaper.' },
+  { id: 'bounty', name: 'Royal bounty', text: `Both sides start with ${BOUNTY} extra gold.` },
+  { id: 'timber', name: 'Timber sale', text: `Wood blocks cost ${pct(TIMBER_PRICE) === 50 ? 'half' : pct(TIMBER_PRICE) + '% less'}.` },
+  { id: 'masons', name: "Masons' guild", text: `Stone blocks are ${pct(MASON_PRICE)}% cheaper.` },
   { id: 'goldrush', name: 'Gold rush', text: 'Neutral mines pay double.' },
-  { id: 'fog', name: 'Thick fog', text: 'Archers see only 60% as far.' },
-  { id: 'march', name: 'Forced march', text: 'Everyone moves 25% faster.' },
+  { id: 'fog', name: 'Thick fog', text: `Archers see only ${Math.round(FOG_RANGE * 100)}% as far.` },
+  { id: 'march', name: 'Forced march', text: `Everyone moves ${pct(MARCH_SPEED)}% faster.` },
 ];
-export const BOUNTY = 200;

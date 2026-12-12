@@ -1,9 +1,9 @@
 // "Play online": the lobby screens and the match between two browsers.
 // The creator of a game is the host (Blue) and runs the rules; the friend is Red.
-import * as sim from './sim.js?v=8';
-import { BALL } from './config.js?v=8';
-import { openLink } from './net.js?v=8';
-import { PROTOCOL, makeCode, readCode, makeSeed, readSeed, parseCommand, encodeState, encodeGrid, applyState } from './protocol.js?v=8';
+import * as sim from './sim.js?v=9';
+import { BALL, ARROW_SPEED } from './config.js?v=9';
+import { openLink } from './net.js?v=9';
+import { PROTOCOL, makeCode, readCode, makeSeed, readSeed, parseCommand, encodeState, encodeGrid, applyState } from './protocol.js?v=9';
 import qrcode from '../vendor/qrcode.js';
 
 const SEND_EVERY = 1 / 15; // seconds between state updates
@@ -264,9 +264,9 @@ export function createOnline(app) {
           p.z += p.vz * dt;
         } else {
           const length = Math.hypot(p.dir.x, p.dir.y, p.dir.z) || 1;
-          p.x += (p.dir.x / length) * 11 * dt;
-          p.y += (p.dir.y / length) * 11 * dt;
-          p.z += (p.dir.z / length) * 11 * dt;
+          p.x += (p.dir.x / length) * ARROW_SPEED * dt;
+          p.y += (p.dir.y / length) * ARROW_SPEED * dt;
+          p.z += (p.dir.z / length) * ARROW_SPEED * dt;
         }
       }
     }

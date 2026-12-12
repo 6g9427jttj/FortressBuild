@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import * as sim from '../js/sim.js?v=8';
-import { aiBuild, createAI } from '../js/ai.js?v=8';
-import { PROTOCOL, makeCode, readCode, makeSeed, readSeed, parseCommand, encodeState, encodeGrid, applyState } from '../js/protocol.js?v=8';
+import * as sim from '../js/sim.js?v=9';
+import { aiBuild, createAI } from '../js/ai.js?v=9';
+import { PROTOCOL, makeCode, readCode, makeSeed, readSeed, parseCommand, encodeState, encodeGrid, applyState } from '../js/protocol.js?v=9';
 
 // game codes
 const code = makeCode();

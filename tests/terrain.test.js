@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as sim from '../js/sim.js';
 import { aiBuild, createAI, aimAt } from '../js/ai.js';
-import { COLS, ROWS, LAYOUTS, TWISTS, START_GOLD, BOUNTY, NODE_INCOME, BASE_INCOME, BRIDGE_HP } from '../js/config.js';
+import { COLS, ROWS, LAYOUTS, TWISTS, START_GOLD, BOUNTY, NODE_INCOME, BRIDGE_HP } from '../js/config.js';
 
 const seedFor = (pred) => {
   for (let s = 0; s < 1000; s++) if (pred(sim.createGame(s))) return s;
