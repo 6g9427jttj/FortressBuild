@@ -7,7 +7,7 @@ hire an army, and have a swordsman carry the enemy treasure back to your keep.
 
 ## Play
 
-- Locally: `python3 -m http.server 8000 --bind 127.0.0.1`, then open http://localhost:8000 (opening `index.html` as a file does not work).
+- Locally: serve this folder with any static file server and open it in a browser (opening `index.html` as a file does not work, because browsers block ES modules from `file://`). For example: `python3 -m http.server 8000 --bind 127.0.0.1`, then open http://localhost:8000.
 - Hosting: it is a static site with no build step. Publish it with GitHub Pages (Settings → Pages → Deploy from a branch → `main`, `/root`).
 
 ## HTML5 features
