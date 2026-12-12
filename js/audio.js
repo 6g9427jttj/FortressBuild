@@ -1,4 +1,13 @@
-// All sounds are synthesised with the Web Audio API, so there are no audio files.
+/**
+ * Sound effects. All sounds are synthesised with the Web Audio API, so there are no audio files:
+ * a sound is a few oscillators (`tone`) and filtered noise (`hiss`) shaped by a volume envelope.
+ *
+ * Browsers only allow audio after the person has interacted with the page, so nothing is created
+ * until `unlock()` runs (main.js calls it on the first tap or key press). Until then, `play()`
+ * quietly does nothing. The mute setting is remembered in localStorage.
+ *
+ * Imported by main.js. It does not know about the game: callers pass the name of a sound.
+ */
 let ctx;
 let master;
 let noise;
@@ -33,6 +42,13 @@ export function toggleMute() {
   return muted;
 }
 
+/**
+ * A gain node that starts at `volume` and fades out exponentially, wired to the master volume.
+ * @param {number} volume Starting gain, 0..1.
+ * @param {number} start Audio-clock time in seconds when the sound starts.
+ * @param {number} length Fade-out time in seconds.
+ * @returns {GainNode} Connect a sound source to it.
+ */
 function envelope(volume, start, length) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(volume, start);
@@ -41,6 +57,15 @@ function envelope(volume, start, length) {
   return g;
 }
 
+/**
+ * Play one oscillator whose pitch glides from `from` to `to` hertz.
+ * @param {OscillatorType} type 'sine', 'square', 'triangle' or 'sawtooth'.
+ * @param {number} from Starting frequency in Hz.
+ * @param {number} to Ending frequency in Hz.
+ * @param {number} length Duration in seconds.
+ * @param {number} volume Starting gain, 0..1.
+ * @param {number} [delay] Seconds to wait before it starts (used to play short melodies).
+ */
 function tone(type, from, to, length, volume, delay = 0) {
   const t = ctx.currentTime + delay;
   const o = ctx.createOscillator();
@@ -52,6 +77,12 @@ function tone(type, from, to, length, volume, delay = 0) {
   o.stop(t + length);
 }
 
+/**
+ * Play low-pass filtered white noise: wind, explosions and the thud of a hit.
+ * @param {number} frequency Low-pass cut-off in Hz. Low is a rumble, high is a crackle.
+ * @param {number} length Duration in seconds.
+ * @param {number} volume Starting gain, 0..1.
+ */
 function hiss(frequency, length, volume) {
   const t = ctx.currentTime;
   const s = ctx.createBufferSource();
@@ -82,6 +113,12 @@ const SOUNDS = {
   lose: () => [392, 330, 262].forEach((f, i) => tone('triangle', f, f * 0.97, 0.45, 0.3, i * 0.25)),
 };
 
+/**
+ * Play a named sound effect: one of the keys of SOUNDS (fire, boom, break, hit, arrow, place,
+ * deny, deploy, stolen, returned, capture, sudden, win, lose). Unknown names are ignored, so the
+ * event names that come from the game can be passed straight in.
+ * @param {string} name Sound name.
+ */
 export function play(name) {
   if (muted || !ctx || ctx.state !== 'running' || !SOUNDS[name]) return;
   // many soldiers hit at once: don't stack identical sounds

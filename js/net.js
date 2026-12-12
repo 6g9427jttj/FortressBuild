@@ -1,5 +1,21 @@
-// A direct browser-to-browser link (WebRTC data channel). PeerJS and its server
-// are only used to introduce the two browsers to each other.
+/**
+ * A direct browser-to-browser link (WebRTC data channel). PeerJS and its server
+ * are only used to introduce the two browsers to each other.
+ *
+ * This module knows nothing about the game. It opens the link, keeps it alive with a heartbeat,
+ * and reports what happens through callbacks. online.js decides what the messages mean.
+ *
+ * Failure reasons passed to `onError` (before connecting) or `onClose` (after):
+ *   'server'     the introduction server could not be reached
+ *   'no-game'    no host is waiting under that code
+ *   'timeout'    the browsers found each other but could not connect (often a strict firewall)
+ *   'no-webrtc'  this browser has no WebRTC
+ *   'full'       the host already has a second player
+ *   'left'       the other player closed the game on purpose
+ *   'lost'       the connection broke or the other side went silent for 30 seconds
+ *
+ * Imported by online.js. The PeerJS library is loaded as a plain script and found on `window.Peer`.
+ */
 import { SERVER, ICE_SERVERS } from './net-config.js?v=9';
 import { makeCode } from './protocol.js?v=9';
 
@@ -8,7 +24,26 @@ const SERVER_ERRORS = ['network', 'server-error', 'socket-error', 'socket-closed
 
 const options = () => ({ ...SERVER, ...(ICE_SERVERS ? { config: { iceServers: ICE_SERVERS } } : {}), debug: 0 });
 
-// host: waits under a game code. Otherwise joins the host with that code.
+/**
+ * Open a link to the other player.
+ *
+ * @param {object} options
+ * @param {boolean} options.host True to wait under `code`, false to join the host with that code.
+ * @param {string} options.code The game code (see makeCode in protocol.js).
+ * @param {function(string): void} [options.onCode] Host only: the server accepted the code
+ *   (it may differ from the one asked for if that code was taken), so the invitation can be shown.
+ * @param {function(): void} options.onConnect The data channel is open.
+ * @param {function(object): void} options.onMessage A message arrived. Pings, goodbyes and
+ *   "game full" notices are handled here and never reach this callback.
+ * @param {function(boolean): void} options.onQuiet Called with true when nothing has been heard
+ *   for over 6 seconds and with false when the other side is back. Used to freeze the match.
+ * @param {function(string): void} options.onClose The link ended after it had connected (reason above).
+ * @param {function(string): void} options.onError The link failed before it connected (reason above).
+ * @returns {{send: function(object): void, backlog: number, resume: function(): void,
+ *   close: function(): void}} `send` ignores calls while the link is not open; `backlog` is the
+ *   number of bytes still queued, so callers can skip updates on a slow connection; `resume`
+ *   reconnects to the server after a phone was in the background; `close` says goodbye and ends the link.
+ */
 export function openLink({ host, code, onCode, onConnect, onMessage, onQuiet, onClose, onError }) {
   let peer;
   let conn = null;
@@ -57,6 +92,8 @@ export function openLink({ host, code, onCode, onConnect, onMessage, onQuiet, on
     (wasConnected ? onClose : onError)(reason);
   }
 
+  // Runs every 2 seconds. Sends a ping and judges how long the other side has been silent:
+  // over 6 seconds reports "quiet", over 30 seconds gives up.
   function beat() {
     const now = Date.now();
     if (now - tick > 6000) heard = now; // we were asleep ourselves

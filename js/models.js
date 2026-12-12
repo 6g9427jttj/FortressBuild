@@ -1,6 +1,18 @@
-// Low-poly models and textures, all generated in code (no asset files).
+/**
+ * Low-poly models and textures, all generated in code (no asset files).
+ *
+ * How a model is made: it is a list of "parts" (a box, tube or blob with a colour, size,
+ * position and rotation). `build(parts)` merges all parts into ONE mesh with a colour stored on
+ * every vertex, so even a detailed castle costs a single draw call and needs no texture.
+ * Textures (wood, brick, grass) are painted on a 2D canvas at start-up with a seeded random
+ * generator, so they look the same on every visit.
+ *
+ * Used by render.js and scenery.js. This module only creates Three.js objects; it never reads
+ * the game state.
+ */
 import * as THREE from '../vendor/three.module.min.js';
 
+/** Team colours as hex numbers: 0 is Blue, 1 is Red. */
 export const TEAM = [0x2f6fe0, 0xd8463a];
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -13,6 +25,11 @@ const cylinder = (top, bottom, seg) => {
 const BALL = new THREE.IcosahedronGeometry(1, 0);
 
 // A part is a shape with a colour, size, position and optional rotation.
+// The three helpers below make parts from the shared geometries. Sizes and positions are in
+// world units (one grid cell = 1); `rot` is Euler angles [x, y, z] in radians.
+//   box(color, width, height, depth, x, y, z, rot)
+//   tube(color, topRadius, bottomRadius, height, x, y, z, segments, rot): cone, cylinder, trunk
+//   blob(color, width, height, depth, x, y, z): rounded lump for leaves, rocks and heads
 const part = (geo, color, scale, pos, rot = [0, 0, 0]) => ({ geo, color, scale, pos, rot });
 export const box = (color, w, h, d, x, y, z, rot) => part(BOX, color, [w, h, d], [x, y, z], rot);
 export const tube = (color, rTop, rBottom, h, x, y, z, seg = 10, rot) => part(cylinder(rTop, rBottom, seg), color, [1, h, 1], [x, y, z], rot);
@@ -20,7 +37,14 @@ export const blob = (color, w, h, d, x, y, z) => part(BALL, color, [w, h, d], [x
 
 const vertexMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
-// Merge many parts into one mesh, so a detailed model costs a single draw call.
+/**
+ * Merge many parts into one mesh, so a detailed model costs a single draw call.
+ * Every part's triangles are transformed into place and copied into one buffer, with the part's
+ * colour written to each of its vertices.
+ * @param {Array<object>} parts Parts made with `box`, `tube` or `blob`.
+ * @param {THREE.Material} [material] Defaults to a flat-shaded material that uses vertex colours.
+ * @returns {THREE.Mesh} A mesh that casts and receives shadows.
+ */
 export function build(parts, material = vertexMat) {
   const position = [];
   const normal = [];
@@ -53,11 +77,23 @@ export function build(parts, material = vertexMat) {
   return mesh;
 }
 
-// Small deterministic random generator so the world looks the same every visit.
+/**
+ * Small deterministic random generator so the world looks the same every visit
+ * (a Lehmer / Park-Miller generator).
+ * @param {number} seed Any positive integer.
+ * @returns {function(): number} Returns a new number between 0 and 1 on every call.
+ */
 export function seeded(seed) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
+/**
+ * Paint a square texture with the 2D canvas API.
+ * @param {number} size Width and height in pixels.
+ * @param {function(CanvasRenderingContext2D, number, function(): number): void} paint Draws the
+ *   texture; receives the context, the size, and a seeded random function.
+ * @returns {THREE.CanvasTexture} A texture in sRGB colour space.
+ */
 export function canvasTexture(size, paint) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;

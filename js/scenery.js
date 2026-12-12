@@ -1,8 +1,23 @@
-// The world around the battlefield: sky, hills, forests, rocks, tents and clouds.
+/**
+ * The world around the battlefield: sky, hills, forests, rocks, tents and clouds.
+ *
+ * It is pure decoration, built once at start-up from a fixed seed (so it looks the same every
+ * time) and never changes during a match. The playing field itself (ground tiles, blocks,
+ * rivers, units) is drawn by render.js from the game state. The decoration is kept away from the
+ * field and low on the near side, so it never hides the battle.
+ *
+ * Imported by render.js.
+ */
 import * as THREE from '../vendor/three.module.min.js';
 import { COLS, ROWS } from './config.js?v=9';
 import { box, tube, blob, build, seeded, canvasTexture, grassTexture } from './models.js?v=9';
 
+/**
+ * Add the surroundings to a Three.js scene and set its sky and fog.
+ * @param {THREE.Scene} scene The scene to fill.
+ * @returns {{update: function(number): void}} `update(dt)` moves the river texture and drifts the
+ *   clouds; call it once per frame with the elapsed time in seconds.
+ */
 export function createScenery(scene) {
   const rnd = seeded(42);
   const between = (a, b) => a + rnd() * (b - a);

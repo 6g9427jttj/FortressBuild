@@ -1,5 +1,22 @@
-// "Play online": the lobby screens and the match between two browsers.
-// The creator of a game is the host (Blue) and runs the rules; the friend is Red.
+/**
+ * "Play online": the lobby screens and the match between two browsers.
+ *
+ * Who runs what:
+ *  - The creator of a game is the HOST (Blue). Only the host runs the rules (sim.step), so the
+ *    two players can never disagree about what happened.
+ *  - The friend is the GUEST (Red). The guest sends commands (deploy a soldier, fire the cannon),
+ *    and draws the snapshots the host sends about 15 times a second (SEND_EVERY). Between
+ *    snapshots the guest only moves shots along their path (guestStep) so they fly smoothly.
+ *  - Both sides build the same field from a seed chosen by the host, so only the seed travels.
+ *  - Network data is untrusted: protocol.js validates every command and snapshot.
+ *
+ * Message flow:  guest hello -> host welcome(seed) -> both build -> guest ready(fortress),
+ * host starts when both are ready -> host state... / guest deploy, fire -> state with winner.
+ * Pausing: either player's menu or hidden tab freezes the match for both.
+ *
+ * This module draws no graphics and starts no loop. main.js calls `tick`, `share` and
+ * `guestStep` from its frame loop, and passes in the screen functions through `app`.
+ */
 import * as sim from './sim.js?v=9';
 import { BALL, ARROW_SPEED } from './config.js?v=9';
 import { openLink } from './net.js?v=9';
@@ -18,7 +35,23 @@ const PROBLEMS = {
   lost: 'The connection to your friend was lost.',
 };
 
-// app: the screen and game functions that main.js lends us
+/**
+ * Create the online-play controller.
+ *
+ * @param {object} app What main.js lends us, so this module does not import main.js:
+ *   `game()` current game state, `overlay(title, text, buttons, extra)` and `closeOverlay()` to show
+ *   screens, `button(label, sub, onClick)` to make a button, `toast(text)`, `home()` back to the
+ *   start screen, `reset()` clear the previous match, `enterBattle()` switch to the battle UI,
+ *   `startRound(team, seed)` begin a new round, `resetView()` clear the 3D unit cache.
+ * @returns {object} The controller:
+ *   `lobby(back)` show the create / join screen; `join(code, back)` ask for a code (prefilled);
+ *   `leave()`, `menu()`, `ready()`, `rematch()` player actions;
+ *   `command(msg)` guest sends a command to the host;
+ *   `share(events, dt)` host: send a snapshot when due; `tick(dt)` host: run the start countdown;
+ *   `guestStep(dt)` guest: move shots between snapshots, returns the events to announce;
+ *   `justEnded()` guest: true once when the host declares the match over;
+ *   and the read-only values `team`, `isGuest`, `frozen`, `countdown`, `quiet`, `friendReady`.
+ */
 export function createOnline(app) {
   const { button } = app;
   let link = null;
@@ -231,6 +264,8 @@ export function createOnline(app) {
     app.overlay('Fortress ready', 'Waiting for your friend to finish building.', [button('Leave match', '', leave)]);
   }
 
+  // host: send the whole battle state. The block grid is large and rarely changes, so it is only
+  // included when it differs from what was sent last time.
   function sendState(events) {
     const game = app.game();
     const msg = { type: 'state', ...encodeState(game), countdown: Math.max(0, s.countdown), events: events.slice(-40) };
@@ -285,6 +320,8 @@ export function createOnline(app) {
 
   // ---------- pausing: either player's menu or hidden tab stops the match ----------
 
+  // True while the simulation must not advance: our own menu or hidden tab, the friend's pause,
+  // a silent connection, or the 3-second countdown before the battle.
   function frozen() {
     return s.menu || s.away || s.friendPaused || s.quiet || s.countdown > 0;
   }

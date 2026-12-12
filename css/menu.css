@@ -188,6 +188,11 @@
   display: none;
 }
 
+/* The invitation code, QR code or code field comes before the buttons that act on it */
+#extra:not(:empty) {
+  order: -1;
+}
+
 #qr,
 #joinqr {
   display: block;
