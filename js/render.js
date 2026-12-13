@@ -454,6 +454,7 @@ export function createRenderer(canvas) {
 
   // one shared material per colour, reused by all particles of that colour
   const bursts = new Map();
+  // The material for a particle colour: made the first time that colour is used, then reused.
   const burstMat = (color) => {
     if (!bursts.has(color)) bursts.set(color, new THREE.MeshBasicMaterial({ color }));
     return bursts.get(color);
@@ -678,7 +679,8 @@ export function createRenderer(canvas) {
 
     // animate water and clouds
     scenery.update(dt);
-    // time base for the flag waves and the marker spin (a quarter of a millisecond-second: ms / 250)
+    // time base for the flag waves and the marker spin: the clock in milliseconds divided by 250, so it
+    // advances by 4 every second
     const time = performance.now() / 250;
     // waving flags: a travelling sine wave pushes each vertex of the cloth along z, scaled so the edge on the
     // pole (x = -0.375) stays still and the free end waves most. userData.base holds the original positions.
