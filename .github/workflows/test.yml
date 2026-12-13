@@ -8,7 +8,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
+      # This repository uses the SHA-256 object format. Git creates SHA-1 repositories by default,
+      # and then cannot fetch the commit, so the checkout step is told to use SHA-256 too.
       - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
       - uses: actions/setup-node@v4
         with:
           node-version: 22
